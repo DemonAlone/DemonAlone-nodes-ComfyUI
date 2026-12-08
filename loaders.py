@@ -19,7 +19,7 @@ class DA_LoadDiffusionModelAdvanced:
                 "weight_dtype": (["default", "fp8_e4m3fn", "fp8_e5m2", "fp16", "bf16"], {"default": "default"}),
             }
         }
-    
+
     RETURN_TYPES = ("MODEL", "STRING", "STRING")
     RETURN_NAMES = ("MODEL", "model_name_str", "model_name_clean")
     FUNCTION = "load_model"
@@ -31,7 +31,7 @@ class DA_LoadDiffusionModelAdvanced:
         model_path = folder_paths.get_full_path("diffusion_models", model_name)
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"Model file not found: {model_path}")
-            
+
         # Configuring Scale Data Types (dtype) Based on User Selection
         model_options = {}
         if weight_dtype == "fp8_e4m3fn":
@@ -47,12 +47,12 @@ class DA_LoadDiffusionModelAdvanced:
         model_options = {k: v for k, v in model_options.items() if v is not None}
 
         print(f"Loading custom diffusion model: {model_name} with dtype: {weight_dtype}")
-        
+
         patched_model = comfy.sd.load_diffusion_model(model_path, model_options=model_options)
-        
+
         # Forming Clean Names for Text Outputs
         clean_name = os.path.splitext(os.path.basename(model_name))[0]
-        
+
         return (patched_model, model_name, clean_name)
 
 class DA_LoadCheckpointAdvanced:
@@ -75,15 +75,15 @@ class DA_LoadCheckpointAdvanced:
         ckpt_path = folder_paths.get_full_path("checkpoints", ckpt_name)
         if not os.path.exists(ckpt_path):
             raise FileNotFoundError(f"Checkpoint file not found: {ckpt_path}")
-            
+
         print(f"Loading custom checkpoint: {ckpt_name}")
-        
+
         # Call the native ComfyUI function to load the checkpoint.
         out = comfy.sd.load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, embedding_directory=folder_paths.get_folder_paths("embeddings"))
-        
+
         # Forming Clean Names for Text Outputs
         clean_name = os.path.splitext(os.path.basename(ckpt_name))[0]
-        
+
         # Return 3 objects for a graph and 2 rows
         return (out[0], out[1], out[2], ckpt_name, clean_name)
 
@@ -108,14 +108,14 @@ class DA_LatentLoader:
     def load_latent(self, latent_file):
         if latent_file == "[No latents found in output]":
             raise FileNotFoundError("No .latent/.safetensors files found in output")
-            
+
         output_dir = os.path.realpath(folder_paths.get_output_directory())
         full_path = os.path.realpath(os.path.join(output_dir, latent_file))
-        
+
         # Protection against path-traversal: check that the file is strictly inside the output_dir
         if os.path.commonpath([output_dir, full_path]) != output_dir:
             raise ValueError(f"Access denied: {latent_file} is outside the output directory.")
-            
+
         if not os.path.isfile(full_path):
             raise FileNotFoundError(f"Latent file not found: {latent_file}")
 
@@ -179,7 +179,7 @@ class DA_LatentLoader:
             lambda b: torch.load(io.BytesIO(b), map_location='cpu', weights_only=True),
             lambda b: safetensors_load(b) if len(b) > 0 else None,
         ]
-        
+
         for loader in loaders:
             try:
                 obj = loader(blob)

@@ -15,13 +15,13 @@ class DA_AudioDebugNode:
     def debug_audio(self, audio):
         if audio is None:
             return ("Audio is None",)
-        
+
         waveform = audio.get("waveform")
         sample_rate = audio.get("sample_rate")
-        
+
         if waveform is None:
             return ("Audio has no waveform",)
-        
+
         # Get dimensions
         shape = tuple(waveform.shape)
         # Number of channels – usually second parameter (batch, channels, samples) or (channels, samples)
@@ -31,9 +31,9 @@ class DA_AudioDebugNode:
             channels, samples = shape
         else:
             return (f"Unexpected shape: {shape}",)
-        
+
         duration = samples / sample_rate if sample_rate else 0.0
-        
+
         info = (
             f"Shape: {shape}\n"
             f"Channels: {channels}\n"
@@ -51,7 +51,7 @@ class MaskDebugNode:
     RETURN_TYPES = ("STRING",)
     FUNCTION = "debug"
     DESCRIPTION = (
-        "Inspects and reports the tensor shape of a connected mask node in string format. " 
+        "Inspects and reports the tensor shape of a connected mask node in string format. "
         "Useful for debugging pipeline issues related to dimension mismatches or verifying input consistency before further processing steps."
     )
 

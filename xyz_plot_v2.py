@@ -75,9 +75,9 @@ class NativeXYZGridRenderer:
         return {
             "required": {
                 "images": ("IMAGE",),  # Final batch from the outermost EndLoop
-                "x_labels": ("STRING",),  
-                "y_labels": ("STRING",),  
-                "z_labels": ("STRING",),  
+                "x_labels": ("STRING",),
+                "y_labels": ("STRING",),
+                "z_labels": ("STRING",),
             },
             "optional": {
                 "x_prefix": ("STRING", {"default": "X"}),
@@ -87,10 +87,10 @@ class NativeXYZGridRenderer:
                 "grid_gap": ("INT", {"default": 20, "min": 0, "max": 100}),
                 "max_preview_mp": ("FLOAT", {"default": 20.0, "min": 5.0, "max": 21.0, "step": 0.1}),
                 "max_side_limit": ("INT", {"default": 16384, "min": 2048, "max": 16384}),
-            }
+            },
         }
 
-    INPUT_IS_LIST = True  
+    INPUT_IS_LIST = True
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("grid_image",)
     FUNCTION = "render_grid"
@@ -104,19 +104,15 @@ class NativeXYZGridRenderer:
             for img_item in images:
                 if len(img_item.shape) == 4:
                     for i in range(img_item.shape[0]):
-                        np_img = (255. * img_item[i].cpu().numpy()).astype(np.uint8)
+                        np_img = (255.0 * img_item[i].cpu().numpy()).astype(np.uint8)
                         pil_images.append(Image.fromarray(np_img))
                 else:
-                    np_img = (255. * images.cpu().numpy()).astype(np.uint8) # Note: Fixed indentation/logic here based on standard practice if list item is 3D, but keeping original logic structure mostly intact except for the print translation request.
-                    # Actually, looking at original code: `np_img = (255. * images[i].cpu().numpy())` was inside else block for single tensor case. Let's stick to exact logic but translate comments.
-                    # Correction based on original logic provided in prompt:
-                    if len(img_item.shape) != 4:
-                         np_img = (255. * img_item.cpu().numpy()).astype(np.uint8)
-                         pil_images.append(Image.fromarray(np_img))
+                    np_img = (255.0 * img_item.cpu().numpy()).astype(np.uint8)
+                    pil_images.append(Image.fromarray(np_img))
         else:
             if len(images.shape) == 4:
                 for i in range(images.shape[0]):
-                    np_img = (255. * images[i].cpu().numpy()).astype(np.uint8)
+                    np_img = (255.0 * images[i].cpu().numpy()).astype(np.uint8)
                     pil_images.append(Image.fromarray(np_img))
 
         total_images = len(pil_images)
@@ -149,22 +145,68 @@ class NativeXYZGridRenderer:
             font = ImageFont.load_default()
             font_big = font
 
-        def wrap_text(text, font, max_width, draw_ctx):
-            words = str(text).split()
-            lines = []
-            current_line = ""
-            for word in words:
-                test_line = f"{current_line} {word}".strip()
-                bbox = draw_ctx.textbbox((0, 0), test_line, font=font)
-                w = bbox[2] - bbox[0]
-                if w <= max_width:
-                    current_line = test_line
+        def text_w(s, fnt, draw_ctx):
+            bbox = draw_ctx.textbbox((0, 0), s, font=fnt)
+            return bbox[2] - bbox[0]
+
+        def fit_middle(text, fnt, max_width, draw_ctx, ellipsis="…", tail_ratio=0.45):
+            safe_w = max(1, max_width - 4)
+            s = " ".join(str(text).split())
+            if text_w(s, fnt, draw_ctx) <= safe_w:
+                return s
+
+            ell_w = text_w(ellipsis, fnt, draw_ctx)
+            if ell_w > safe_w:
+                return ""
+
+            tail_budget = max(0, int((safe_w - ell_w) * tail_ratio))
+            right = ""
+            for ch in reversed(s):
+                cand = ch + right
+                if text_w(cand, fnt, draw_ctx) <= tail_budget:
+                    right = cand
                 else:
-                    if current_line:
-                        lines.append(current_line)
-                    current_line = word
-            if current_line:
+                    break
+
+            max_left_idx = len(s) - len(right)
+            left = ""
+            for ch in s[:max_left_idx]:
+                cand = left + ch + ellipsis + right
+                if text_w(cand, fnt, draw_ctx) <= safe_w:
+                    left += ch
+                else:
+                    break
+
+            return f"{left}{ellipsis}{right}"
+
+        def wrap_text(text, fnt, max_width, draw_ctx, max_lines=2, tail_ratio=0.45):
+            safe_w = max(1, max_width - 4)
+            words = str(text).split()
+            if not words:
+                return [""]
+
+            lines = []
+            idx = 0
+            while idx < len(words) and len(lines) < max_lines - 1:
+                word = words[idx]
+                if text_w(word, fnt, draw_ctx) > safe_w:
+                    break
+
+                current_line = word
+                idx += 1
+                while idx < len(words):
+                    test_line = f"{current_line} {words[idx]}"
+                    if text_w(test_line, fnt, draw_ctx) <= safe_w:
+                        current_line = test_line
+                        idx += 1
+                    else:
+                        break
                 lines.append(current_line)
+
+            if idx < len(words):
+                rest = " ".join(words[idx:])
+                lines.append(fit_middle(rest, fnt, max_width, draw_ctx, tail_ratio=tail_ratio))
+
             return lines if lines else [""]
 
         # 2. Rendering EACH Z-page as an independent PIL canvas
@@ -195,62 +237,103 @@ class NativeXYZGridRenderer:
             # Preparing texts
             x_texts = [f"{x_pre}: {v!s}" if x_pre else str(v) for v in x_labels] if x_labels else []
             y_texts = [f"{y_pre}: {v!s}" if y_pre else str(v) for v in y_labels] if y_labels else []
-            z_label = f"{z_pre}: {z_labels[z_idx]!s}" if z_pre and z_labels and z_idx < len(z_labels) else (str(z_labels[z_idx]) if z_labels and z_idx < len(z_labels) else "")
+            z_label = (
+                f"{z_pre}: {z_labels[z_idx]!s}"
+                if z_pre and z_labels and z_idx < len(z_labels)
+                else (str(z_labels[z_idx]) if z_labels and z_idx < len(z_labels) else "")
+            )
 
             max_y_width = 400
-            temp_img = Image.new("RGB", (10, 10))
-            temp_draw = ImageDraw.Draw(temp_img)
+        temp_img = Image.new("RGB", (10, 10))
+        temp_draw = ImageDraw.Draw(temp_img)
+        full_base_w = len_x * cell_w + (len_x - 1) * gap
+        full_final_w = max_y_width + full_base_w
+        big_bbox = temp_draw.textbbox((0, 0), "Ay", font=font_big)
+        big_line_h = big_bbox[3] - big_bbox[1]
 
+        all_z_lines = []
+        z_height = 0
+        for z_idx in range(len_z):
+            z_label = (
+                f"{z_pre}: {z_labels[z_idx]!s}"
+                if z_pre and z_labels and z_idx < len(z_labels)
+                else (str(z_labels[z_idx]) if z_labels and z_idx < len(z_labels) else "")
+            )
+            z_lines = wrap_text(z_label, font_big, full_final_w - 40, temp_draw, max_lines=2) if z_label else []
+            all_z_lines.append(z_lines)
+            if z_lines:
+                z_height = max(z_height, len(z_lines) * (big_line_h + 6) + 14)
+
+        pages_pil = []
+
+        for z_idx in range(len_z):
+            start_img_idx = z_idx * images_per_page
+            end_img_idx = min(start_img_idx + images_per_page, total_images)
+            page_pils = pil_images[start_img_idx:end_img_idx]
+
+            if not page_pils:
+                continue
+
+            x_count = min(len_x, len(page_pils))
+            y_count = (len(page_pils) + x_count - 1) // x_count
+            base_w = x_count * cell_w + (x_count - 1) * gap
+            base_h = y_count * cell_h + (y_count - 1) * gap
+            base_grid = Image.new("RGB", (base_w, base_h), (0, 0, 0))
+
+            for idx, img in enumerate(page_pils):
+                curr_x_idx = idx % len_x
+                curr_y_idx = idx // len_x
+                x_pos = curr_x_idx * (cell_w + gap) + (cell_w - img.width) // 2
+                y_pos = curr_y_idx * (cell_h + gap) + (cell_h - img.height) // 2
+                base_grid.paste(img, (x_pos, y_pos))
+
+            x_texts = [f"{x_pre}: {v!s}" if x_pre else str(v) for v in x_labels] if x_labels else []
+            y_texts = [f"{y_pre}: {v!s}" if y_pre else str(v) for v in y_labels] if y_labels else []
             # Calculating X header height
             x_wrapped = []
             x_label_height = 0
+            line_bbox = temp_draw.textbbox((0, 0), "Ay", font=font)
+            line_h = line_bbox[3] - line_bbox[1]
             for xt in x_texts:
-                lines = wrap_text(xt, font, cell_w - 10, temp_draw)
+                lines = wrap_text(xt, font, cell_w - 10, temp_draw, max_lines=2)
                 x_wrapped.append(lines)
-                line_bbox = temp_draw.textbbox((0, 0), "Ay", font=font)
-                line_h = line_bbox[3] - line_bbox[1]
                 needed_h = len(lines) * (line_h + 5) + 10
                 x_label_height = max(x_label_height, needed_h)
 
-            z_height = int(f_size * 1.5) + 20 if z_label else 0
-
-            # Creating canvas for ONE page
             final_w = max_y_width + base_grid.width
+            z_lines = all_z_lines[z_idx]
             final_h = z_height + x_label_height + base_grid.height
             page_canvas = Image.new("RGB", (final_w, final_h), color=(0, 0, 0))
             draw = ImageDraw.Draw(page_canvas)
 
             # Drawing Z, X, Y labels (with textbbox tuple fix)
-            if z_label:
-                bbox = draw.textbbox((0, 0), z_label, font=font_big)
-                zw, zh = bbox[2] - bbox[0], bbox[3] - bbox[1]
-                draw.text(((final_w - zw) // 2, (z_height - zh) // 2), z_label, font=font_big, fill=(255, 255, 255))
-
+            if z_lines:
+                total_z_h = len(z_lines) * (big_line_h + 6) - 6
+                current_zy = (z_height - total_z_h) // 2
+                for line in z_lines:
+                    zw = text_w(line, font_big, draw)
+                    draw.text(((final_w - zw) // 2, current_zy), line, font=font_big, fill=(255, 255, 255))
+                    current_zy += big_line_h + 6
             x_start_x = max_y_width
             for idx, lines in enumerate(x_wrapped):
                 if idx >= len_x: break
                 x_center = x_start_x + idx * (cell_w + gap) + cell_w // 2
                 y_pos = z_height + 5
-                line_bbox = draw.textbbox((0, 0), "Ay", font=font)
-                line_h = line_bbox[3] - line_bbox[1]
                 for line in lines:
-                    lw_bbox = draw.textbbox((0, 0), line, font=font)
-                    lw = lw_bbox[2] - lw_bbox[0]
+                    lw = text_w(line, font, draw)
                     draw.text((x_center - lw // 2, y_pos), line, font=font, fill=(255, 255, 255))
                     y_pos += line_h + 5
 
             y_start_y = z_height + x_label_height
-            line_bbox = draw.textbbox((0, 0), "Ay", font=font)
-            line_h = line_bbox[3] - line_bbox[1]
+
             for idx, yt in enumerate(y_texts):
                 if idx >= len_y: break
-                lines = wrap_text(yt, font, max_y_width - 20, draw)
+                lines = wrap_text(yt, font, max_y_width - 20, draw, max_lines=2)
                 y_center = y_start_y + idx * (cell_h + gap) + cell_h // 2
                 total_text_h = len(lines) * (line_h + 3) - 3
                 current_y = y_center - total_text_h // 2
                 for line in lines:
-                    lw_bbox = draw.textbbox((0, 0), line, font=font)
-                    lw = lw_bbox[2] - lw_bbox[0]
+                    lw = text_w(line, font, draw)
                     draw.text(((max_y_width - lw) // 2, current_y), line, font=font, fill=(255, 255, 255))
                     current_y += line_h + 3
 
@@ -296,7 +379,7 @@ class NativeXYZTotalCalculator:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "x_axis_list": ("STRING",), 
+                "x_axis_list": ("STRING",),
                 "y_axis_list": ("STRING",),
                 "z_axis_list": ("STRING",),
             }
@@ -330,15 +413,15 @@ class NativeXYZTotalCalculator:
 
         # Multiply the active axes to obtain the exact amount of generation
         total = len_x * len_y * len_z
-        
+
         total = max(total, 1)
 
         # save ONE resulting number into class memory
         NativeXYZTotalCalculator.final_total_grid_images = total
-        
+
         print("\n======================================")
         print("[XYZ Calculator] Grid calculation successful!")
-        print("[XYZ Calculator] Formula: X({len_x}) * Y({len_y}) * Z({len_z}) = {total} images.")
+        print(f"[XYZ Calculator] Formula: X({len_x}) * Y({len_y}) * Z({len_z}) = {total} images.")
         print("======================================\n")
         
         return (total,)

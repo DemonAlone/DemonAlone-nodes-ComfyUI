@@ -1,3 +1,6 @@
+## 5.8.7
+- Changed ImagGrid rendering for NativeXYZGridRenderer
+
 ## 5.8.5
 - Added negative strength for Dynamic LORA Selector
 

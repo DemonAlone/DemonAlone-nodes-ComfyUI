@@ -29,7 +29,7 @@ class ListCombinerNode:
         return {
             "required": {
                 "list_a": ("LIST",),
-                "list_b": ("LIST",) 
+                "list_b": ("LIST",)
             }
         }
 
@@ -45,11 +45,6 @@ class ListCombinerNode:
         return (list_a + list_b,)
 
 class ListCreaterNode:
-    """
-    Splits the input multiline text by the specified delimiter 
-    and returns a list of strings.
-    Supports escaped sequences, for example "\n" → newline.
-    """
     @classmethod
     def INPUT_TYPES(cls):
         return {
@@ -71,7 +66,7 @@ class ListCreaterNode:
             sep = "\n"
         else:
             sep = Separator
-        
+
         parts = Text.split(sep)
         cleaned = [p.strip().replace('\n', ' ') for p in parts]
 
@@ -91,7 +86,7 @@ class NativeListCreaterNode:
             }
         }
 
-    RETURN_TYPES = ("STRING",) 
+    RETURN_TYPES = ("STRING",)
     OUTPUT_IS_LIST = (True,)   # Enable native list mode for loops
     FUNCTION = "split_text_native"
     CATEGORY = "utility/text/native"
@@ -100,10 +95,10 @@ class NativeListCreaterNode:
     def split_text_native(self, Text: str, Separator: str, RemoveEmptyValues: bool):
         # Handle newline delimiter
         sep = "\n" if Separator == r"\n" else Separator
-        
+
         # Break up the text
         parts = Text.split(sep)
-        
+
         # In the native version, we LEAVE the lines clean, removing only the spaces around the edges,
         # without forced replacement of internal hyphens with spaces, so as not to break the scheduler.
         cleaned = [p.strip() for p in parts]
@@ -145,7 +140,7 @@ class MultiPlaceholderPromptList:
             "required": {
                 "Template": ("STRING", {
                     "multiline": True,
-                    "default": "a girl in a {color} dress with {hair} hair",  
+                    "default": "a girl in a {color} dress with {hair} hair",
                     "tooltip": "Main prompt template. Use placeholders like {name}. Additional placeholders can be added below; all are equivalent and optional."
                 }),
                 "values_separator": ("STRING", {
@@ -198,15 +193,15 @@ class MultiPlaceholderPromptList:
                 # Splitting the string into elements, trimming edge whitespace, and removing empty items caused by accidental line breaks
 
                 raw_list = [v.strip() for v in vals.split(sep) if v.strip()]
-                
+
                 value_list = []
                 for v in raw_list:
                     if v == "_empty_":
                         value_list.append("")  # Convert marker to a valid empty string
                     else:
                         value_list.append(v)
-                            
-                    if value_list:   
+
+                    if value_list:
                             pairs.append((ph.strip(), value_list))
 
         # If no pairs at all — return cleaned original template
@@ -240,7 +235,7 @@ class MultiPlaceholderPromptList:
             prompt = Template
             for (ph, _), val in zip(vary_pairs, combo):
                 prompt = prompt.replace(ph, val)
-            
+
         # Remove unnecessary double spaces left where the placeholder was replaced, and trim the string ends from accidental newlines
             cleaned_prompt = " ".join(prompt.split())
             results.append(cleaned_prompt.strip())
@@ -264,21 +259,21 @@ class NativeMultiPlaceholderPromptList:
         # It will return us a standard monolithic Python list with all combinations
         orig_node = MultiPlaceholderPromptList()
         res_tuple = orig_node.generate(Template, values_separator, placeholder1, values1, placeholder2, values2, placeholder3, values3)
-        
+
         # Retrieve a list of strings from a tuple
         prompt_list = res_tuple[0]
-        
-        # Final cleanup for the native scheduler: ensuring there are no hidden 
+
+        # Final cleanup for the native scheduler: ensuring there are no hidden
         cleaned_prompts = []
         for prompt in prompt_list:
             # Remove any random line breaks inside the finished prompt
             safe_prompt = prompt.replace("\n", " ").strip()
             if safe_prompt:
                 cleaned_prompts.append(safe_prompt)
-                
+
         if not cleaned_prompts:
             cleaned_prompts = [""]
-            
+
         return (cleaned_prompts,)
 
 class NativeCountListNode:

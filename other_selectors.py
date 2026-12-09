@@ -7,18 +7,18 @@ class BooleanSwitchNode:
     @classmethod
     def INPUT_TYPES(cls):
         return {
-            "required": {        
+            "required": {
                 "state": ("BOOLEAN",)
             },
-            "optional": {          
-                "on_true": ("*",), 
+            "optional": {
+                "on_true": ("*",),
                 "on_false": ("*",)
             }
         }
 
-    RETURN_TYPES = ("*",)    
-    FUNCTION = "switch"      
-    CATEGORY = "logic"    
+    RETURN_TYPES = ("*",)
+    FUNCTION = "switch"
+    CATEGORY = "logic"
     DESCRIPTION = "A conditional routing node that outputs either the 'true' or 'false' input value based on the current boolean state."
 
     def switch(self, state: bool, on_true=None, on_false=None):
@@ -40,14 +40,14 @@ class FloatSelectorNode:
             }
         }
 
-    RETURN_TYPES = ("FLOAT",)    
+    RETURN_TYPES = ("FLOAT",)
     RETURN_NAMES = ("float",)
     FUNCTION = "run"
     CATEGORY = "utils"
     DESCRIPTION = "A simple utility node that outputs a single float value with adjustable range and precision. Useful for creating custom selectors like CFG strength."
 
     def run(self, float):
-       
+
         return (float,)
 
 class PonyPrefixesNode:
@@ -116,7 +116,7 @@ class PonyPrefixesNode:
     FUNCTION = "generate"
     CATEGORY = "utils"
     DESCRIPTION = "Dynamically constructs a prompt prefix string containing Pony-specific score, rating, and source tags (e.g., score_9, rating_safe). Combines selected variants into a single comma-separated string for immediate use in text encoding."
-    
+
     # mappings
     _SCORE_MAP: ClassVar[dict[str, str]] = {
         "Everything":     "score_9, score_8_up, score_7_up, score_6_up, score_5_up, ",
@@ -168,16 +168,16 @@ class ShiftSliderNode:
             }
         }
 
-    RETURN_TYPES = ("FLOAT",)        
-    RETURN_NAMES = ("shift",)        
+    RETURN_TYPES = ("FLOAT",)
+    RETURN_NAMES = ("shift",)
     DESCRIPTION = "Applies a dynamic shift value to the sampling process or subsequent operations."
-    FUNCTION = "run"               
-    CATEGORY = "utils"      
+    FUNCTION = "run"
+    CATEGORY = "utils"
 
     def run(self, shift):
-       
-        return (shift,)    
-        
+
+        return (shift,)
+
 class ClipSkipSliderNode:
     """
     Emits an integer in the range [-24 … -1].
@@ -215,10 +215,10 @@ class WanNumFramesNode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                "num_frames": ("INT", {"default": 49, 
-                                   "min": 1, 
-                                   "max": 10000, 
-                                   "step": 4}), 
+                "num_frames": ("INT", {"default": 49,
+                                   "min": 1,
+                                   "max": 10000,
+                                   "step": 4}),
             }
         }
 
@@ -226,7 +226,7 @@ class WanNumFramesNode:
     RETURN_NAMES = ("num_frames",)
     FUNCTION = "execute"
     CATEGORY = "utils"
-    DESCRIPTION = "Output integer value with strict range constraints (min: 1, max: 10000, step: 4)." 
+    DESCRIPTION = "Output integer value with strict range constraints (min: 1, max: 10000, step: 4)."
 
     def execute(self, num_frames=None):
         """
@@ -289,14 +289,14 @@ class DA_CFG_SelectorNode:
             }
         }
 
-    RETURN_TYPES = ("FLOAT",)        
-    RETURN_NAMES = ("CFG",)        
+    RETURN_TYPES = ("FLOAT",)
+    RETURN_NAMES = ("CFG",)
     DESCRIPTION = "Applies a dynamic CFG value to the sampling process or subsequent operations."
-    FUNCTION = "run"               
-    CATEGORY = "utils"      
+    FUNCTION = "run"
+    CATEGORY = "utils"
 
     def run(self, CFG):
-       
+
         return (CFG,)
 
 class DA_DenoiseSelectorNode:
@@ -312,14 +312,14 @@ class DA_DenoiseSelectorNode:
             }
         }
 
-    RETURN_TYPES = ("FLOAT",)        
-    RETURN_NAMES = ("denoise",)        
+    RETURN_TYPES = ("FLOAT",)
+    RETURN_NAMES = ("denoise",)
     DESCRIPTION = "Applies a dynamic denoise value to the sampling process or subsequent operations."
-    FUNCTION = "run"               
-    CATEGORY = "utils"      
+    FUNCTION = "run"
+    CATEGORY = "utils"
 
     def run(self, denoise):
-       
+
         return (denoise,)
 
 class DA_StepsSelectorNode:
@@ -335,12 +335,12 @@ class DA_StepsSelectorNode:
             }
         }
 
-    RETURN_TYPES = ("INT",)        
-    RETURN_NAMES = ("steps",)        
+    RETURN_TYPES = ("INT",)
+    RETURN_NAMES = ("steps",)
     DESCRIPTION = "Applies a dynamic steps value to the sampling process or subsequent operations."
-    FUNCTION = "run"               
-    CATEGORY = "utils"      
+    FUNCTION = "run"
+    CATEGORY = "utils"
 
     def run(self, steps):
-       
+
         return (steps,)

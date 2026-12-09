@@ -12,7 +12,7 @@ class DiffusionModelGeneratorNode:
     @classmethod
     def INPUT_TYPES(cls):
         models = get_diffusion_model_file_list()
-        inputs = {"required": {f"diff_model_{i+1}": (models, {"default": "none"}) for i in range(10)}} 
+        inputs = {"required": {f"diff_model_{i+1}": (models, {"default": "none"}) for i in range(10)}}
         return inputs
     RETURN_TYPES = ("STRING","LIST")
     FUNCTION = "generate_string"
@@ -28,7 +28,7 @@ class DiffusionModelGeneratorNode:
             name = kwargs.get(f"diff_model_{i+1}")
             if name and name != "none": selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
 
 class DiffusionModelSelectorNode:
@@ -46,14 +46,14 @@ class DiffusionModelSelectorNode:
     FUNCTION = "get_model_name"
     DESCRIPTION = "Retrieves diffusion model names and outputs full string representation and a clean name without path and extension."
 
-    def get_model_name(self, model_name):     
+    def get_model_name(self, model_name):
         clean_name = os.path.splitext(os.path.basename(model_name))[0]
         return (model_name, clean_name)
 
 
 def get_sampler_list():
     return ["none"] + comfy.samplers.KSampler.SAMPLERS
-    
+
 class SamplerGeneratorNode:
     @classmethod
     def INPUT_TYPES(cls):
@@ -61,7 +61,7 @@ class SamplerGeneratorNode:
         inputs = {"required": {f"sampler_{i+1}": (samplers, {"default": "none"}) for i in range(14)}}
         return inputs
 
-    RETURN_TYPES = ("STRING", "LIST")  
+    RETURN_TYPES = ("STRING", "LIST")
     FUNCTION = "generate_string"
     CATEGORY = "utils"
     DESCRIPTION = (
@@ -75,7 +75,7 @@ class SamplerGeneratorNode:
             name = kwargs.get(f"sampler_{i+1}")
             if name and name != "none": selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
 
 class SamplerSelectorFromStringNode:
@@ -150,7 +150,7 @@ class SchedulerGeneratorNode:
             name = kwargs.get(f"scheduler_{i+1}")
             if name and name != "none": selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
 
 class SchedulerSelectorFromStringNode:
@@ -223,9 +223,9 @@ class ModelGeneratorNode:
             name = kwargs.get(f"model_{i+1}")
             if name and name != "none": selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
- 
+
 class CheckpointSelectorNode:
     @classmethod
     def INPUT_TYPES(cls):
@@ -277,7 +277,7 @@ class TextEncoderGeneratorNode:
             if name and name != "none":
                 selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
 
 class TextEncoderSelectorNode:
@@ -333,7 +333,7 @@ class VAEGeneratorNode:
             if name and name != "none":
                 selected.append(name)
         string_output = ", ".join(selected)
-        list_output = selected  
+        list_output = selected
         return (string_output, list_output)
 
 class VAESelectorNode:
@@ -370,7 +370,7 @@ def get_lora_list():
     """
     loras = folder_paths.get_filename_list("loras")  # full path
     return ["none", "Empty_value"] + loras
- 
+
 class LORASelectorNode:
     @classmethod
     def INPUT_TYPES(cls):

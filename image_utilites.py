@@ -31,13 +31,13 @@ class ImageResizeNode:
                 "width": ("INT", {"default": 512, "min": 0, "max": 16834}),
                 "height": ("INT", {"default": 512, "min": 0, "max": 16834}),
                 "method": (["stretch", "keep proportion", "fill / crop", "pad"],),
-                "image_interpolation": (["nearest", "bilinear", "bicubic", "area", "nearest-exact", "lanczos", "hamming"], 
+                "image_interpolation": (["nearest", "bilinear", "bicubic", "area", "nearest-exact", "lanczos", "hamming"],
                         {"tooltip": "This filter affects ONLY the image. Masks are always resized using 'nearest-exact' for mathematical precision and edge safety."}),
                 "condition": (["always", "downscale if bigger", "upscale if smaller", "if bigger area", "if smaller area"],),
                 "multiple_of": ("INT", {"default": 0, "min": 0, "max": 512, "step": 8, "tooltip": "0 = disable, otherwise round down to multiple"})
             }
         }
-    
+
     RETURN_TYPES = ("IMAGE", "MASK", "INT", "INT")
     RETURN_NAMES = ("image_out", "mask_out", "width", "height")
     FUNCTION = "execute"
@@ -81,11 +81,11 @@ class ImageResizeNode:
             ratio = min(final_w / ow, final_h / oh)
             resize_w = round(ow * ratio)
             resize_h = round(oh * ratio)
-            
+
             if multiple_of > 0:
                 resize_w = (resize_w // multiple_of) * multiple_of
                 resize_h = (resize_h // multiple_of) * multiple_of
-                
+
             final_w = resize_w
             final_h = resize_h
 
@@ -209,7 +209,7 @@ class ResizeMethodControlNode:
             }
         }
 
-    RETURN_TYPES = (METHODS,) 
+    RETURN_TYPES = (METHODS,)
     RETURN_NAMES = ("method",)
     FUNCTION = "get_method"
     CATEGORY = "utils"
@@ -227,7 +227,7 @@ class ResizeInterpolationControlNode:
     Can be connected to the 'interpolation' input of ImageResizeNode.
     """
     INTERPOLATION: ClassVar[list[str]] = ["nearest", "bilinear", "bicubic", "area", "nearest-exact", "lanczos", "hamming"]
-    
+
     @classmethod
     def INPUT_TYPES(cls):
         return {
@@ -318,17 +318,17 @@ def build_metadata(image_path: str):
                     metadata["workflow"] = json.loads(raw_workflow)
                 except json.JSONDecodeError as e:
                     logger.debug(f"Failed to parse WebP workflow JSON: {e}")
-                    
+
         except ValueError as e:
             logger.warning(f"piexif error on WebP – ignore: {e}")
 
     return img, prompt, metadata
 
- 
+
 class LoadImageWithMetadataNode:
     """Loads an image from the input folder and returns a tensor,
        mask (if there is an alpha channel) and two types of metadata: full RAW and 'clean' – only parameters."""
-    
+
     @classmethod
     def INPUT_TYPES(cls):
         input_dir = folder_paths.get_input_directory()
@@ -342,7 +342,7 @@ class LoadImageWithMetadataNode:
         for root, dirs, files in os.walk(input_dir, followlinks=True):
             # Exclude hidden and service folders
             dirs[:] = [d for d in dirs if not any(fnmatch.fnmatch(d, e) for e in exclude_folders)]
-            
+
             # Exclude system files and filter by extension
             for file in files:
                 # Skipping system files
@@ -453,7 +453,7 @@ class SaveImageNoMetaNode:
         # img should be 3D now
         while img.ndim > 3:
             img = img[0]  # fallback, just in case
-            
+
         # Ensure 3 channels (RGB) - important for JPG which doesn't support Alpha
         if img.ndim == 2:                # H,W → RGB
             img = np.stack([img] * 3, axis=-1)
@@ -507,33 +507,33 @@ class SaveImageNoMetaNode:
     def save(self, image, path: str, format: str, quality: int, preview: bool, date_mask: bool, custom_date_format: str):
         if not path:
             raise ValueError("Save path is not specified")
-        quality = max(1, min(100, int(quality)))    
+        quality = max(1, min(100, int(quality)))
         # Determine date string based on toggle
         current_date = datetime.now()
         date_str = current_date.strftime("%Y-%m-%d")
-        
+
         if date_mask:
             # Parse custom format (simple mapping)
             year = str(current_date.year).zfill(4)
             month = str(current_date.month).zfill(2)
             day = str(current_date.day).zfill(2)
-            
+
             # Simple replacement for common tokens
             date_str = custom_date_format.replace("yyyy", year).replace("mm", month).replace("dd", day)
 
         # Replace %date% with the calculated string
         processed_path = path.replace("%date%", date_str)
-        
+
         # Define the root of the output folder
         output_base = Path(folder_paths.get_output_directory()).resolve()
-        
+
         # Collect the target path and expand all '..'
         clean_relative_path = processed_path.lstrip("/\\")
         target_file_path = (output_base / clean_relative_path).resolve()
-        
+
         if output_base not in target_file_path.parents:
             raise ValueError(f"Access denied: path '{path}' escapes the output directory.")
-        
+
         # Handle extension logic: replace existing extension with chosen format
         if (target_file_path.suffix != "" and target_file_path.suffix[1:].lower() != format) or target_file_path.suffix == "":
             target_file_path = target_file_path.with_suffix(f".{format}")

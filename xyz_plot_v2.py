@@ -41,7 +41,7 @@ class ImageCounterNode:
         if current_prompt_id is not None and current_prompt_id != ImageCounterNode.last_prompt_id:
             ImageCounterNode.global_image_count = 0
             ImageCounterNode.last_prompt_id = current_prompt_id
-            print("\n[XYZ Plot] New run detected. Counter reset to 0.\n")
+            logger.info("[XYZ Plot] New run detected. Counter reset to 0.")
 
         # Explicitly take only the first element of the tuple shape (number of image in batch)
         # This ensures that batch_size is a clean INT, not a torch.Size object
@@ -51,22 +51,24 @@ class ImageCounterNode:
             batch_size = 1
 
         ImageCounterNode.global_image_count += batch_size
-        
+
         # Retrieves the exact multiplied number from our axis calculator stored in class memory
         # (Uses safe getattr method in case the calculator hasn't run yet)
 
         actual_total = getattr(NativeXYZTotalCalculator, 'final_total_grid_images', 1)
 
         # Prints a nice log to the console
-        print("======================================")
         if actual_total > 1:
-            print(f"[XYZ Plot] Progress: Image #{ImageCounterNode.global_image_count} of {actual_total}")
             percent = (ImageCounterNode.global_image_count / actual_total) * 100
-            print(f"[XYZ Plot] Completed: {percent:.1f}%")
+            logger.info(
+                "[XYZ Plot] Progress: Image #%d of %d (%.1f%%)",
+                ImageCounterNode.global_image_count,
+                actual_total,
+                percent,
+            )
         else:
-            print(f"[XYZ Plot] Image #: {ImageCounterNode.global_image_count}")
-        print("======================================\n")
-        
+            logger.info("[XYZ Plot] Image #: %d", ImageCounterNode.global_image_count)
+
         return (images,)
 
 class NativeXYZGridRenderer:
@@ -135,7 +137,7 @@ class NativeXYZGridRenderer:
         len_x = len(x_labels) if x_labels else 1
         len_y = len(y_labels) if y_labels else 1
         len_z = len(z_labels) if z_labels else 1
-        
+
         images_per_page = len_x * len_y
 
         try:
@@ -216,7 +218,7 @@ class NativeXYZGridRenderer:
             start_img_idx = z_idx * images_per_page
             end_img_idx = min(start_img_idx + images_per_page, total_images)
             page_pils = pil_images[start_img_idx:end_img_idx]
-            
+
             if not page_pils:
                 continue
 
@@ -226,7 +228,7 @@ class NativeXYZGridRenderer:
             base_w = x_count * cell_w + (x_count - 1) * gap
             base_h = y_count * cell_h + (y_count - 1) * gap
             base_grid = Image.new("RGB", (base_w, base_h), (0, 0, 0))
-            
+
             for idx, img in enumerate(page_pils):
                 curr_x_idx = idx % len_x
                 curr_y_idx = idx // len_x
@@ -316,7 +318,8 @@ class NativeXYZGridRenderer:
                     current_zy += big_line_h + 6
             x_start_x = max_y_width
             for idx, lines in enumerate(x_wrapped):
-                if idx >= len_x: break
+                if idx >= len_x:
+                    break
                 x_center = x_start_x + idx * (cell_w + gap) + cell_w // 2
                 y_pos = z_height + 5
                 for line in lines:
@@ -327,7 +330,8 @@ class NativeXYZGridRenderer:
             y_start_y = z_height + x_label_height
 
             for idx, yt in enumerate(y_texts):
-                if idx >= len_y: break
+                if idx >= len_y:
+                    break
                 lines = wrap_text(yt, font, max_y_width - 20, draw, max_lines=2)
                 y_center = y_start_y + idx * (cell_h + gap) + cell_h // 2
                 total_text_h = len(lines) * (line_h + 3) - 3
@@ -338,7 +342,7 @@ class NativeXYZGridRenderer:
                     current_y += line_h + 3
 
             page_canvas.paste(base_grid, (max_y_width, z_height + x_label_height))
-            
+
             # --- Smart resize for each page independently ---
             p_w, p_h = page_canvas.size
             p_pixels = p_w * p_h
@@ -355,7 +359,7 @@ class NativeXYZGridRenderer:
             if scale < 1.0:
                 new_w = int(p_w * scale)
                 new_h = int(p_h * scale)
-                print(f"[XYZ Page {z_idx}] Page resized under limit: {new_w}x{new_h} (Scale: {scale:.2f})")
+                logger.info("[XYZ Page %d] Page resized under limit: %dx%d (Scale: %.2f)", z_idx, new_w, new_h, scale)
                 page_canvas = page_canvas.resize((new_w, new_h), Image.LANCZOS)
 
             pages_pil.append(page_canvas)
@@ -405,7 +409,7 @@ class NativeXYZTotalCalculator:
         else:
             len_y = 1
 
-        # Clean and safe calculation of Z axis length 
+        # Clean and safe calculation of Z axis length
         if isinstance(z_axis_list, list):
             len_z = len(z_axis_list)
         else:
@@ -419,9 +423,7 @@ class NativeXYZTotalCalculator:
         # save ONE resulting number into class memory
         NativeXYZTotalCalculator.final_total_grid_images = total
 
-        print("\n======================================")
-        print("[XYZ Calculator] Grid calculation successful!")
-        print(f"[XYZ Calculator] Formula: X({len_x}) * Y({len_y}) * Z({len_z}) = {total} images.")
-        print("======================================\n")
-        
+        logger.info("[XYZ Calculator] Grid calculation successful!")
+        logger.info("[XYZ Calculator] Formula: X(%d) * Y(%d) * Z(%d) = %d images.", len_x, len_y, len_z, total)
+
         return (total,)

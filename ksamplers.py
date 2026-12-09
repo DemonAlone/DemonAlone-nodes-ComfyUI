@@ -1,3 +1,4 @@
+import logging
 import math
 import os
 import sys
@@ -12,6 +13,8 @@ import latent_preview
 import torch
 from torch.nn import functional as F
 from ultralytics import YOLO
+
+logger = logging.getLogger(__name__)
 
 import nodes
 
@@ -93,7 +96,7 @@ class DA_Enhanced_KSampler:
         model_sampling.set_parameters(shift=shift, multiplier=multiplier)
         m.add_object_patch("model_sampling", model_sampling)
         return m
-        
+
     def sample(self,
                model: Any,
                seed: int,
@@ -107,29 +110,29 @@ class DA_Enhanced_KSampler:
                denoise: float = 1.0,
                shift: float = 0.0,
                preview_freq: int = 1):
-                    
+
         if shift:
             try:
                 model = self._apply_shift(model, shift)
             except Exception as e: # noqa: BLE001
-                print(f"[DA_Enhanced_KSampler] error applying Model_Shift: {e}")
+                logger.error(f"[DA_Enhanced_KSampler] error applying Model_Shift: {e}")
         # 1. Data preparation (almost identical to common_ksampler)
         device = comfy.model_management.get_torch_device()
         latent_samples = latent_image["samples"]
         latent_samples = comfy.sample.fix_empty_latent_channels(model, latent_samples)
-        
+
         # Noise preparation
         batch_inds = latent_image.get("batch_index", None)
         noise = comfy.sample.prepare_noise(latent_samples, seed, batch_inds)
-        
+
         noise_mask = latent_image.get("noise_mask", None)
-        
+
         # 2. Create a custom callback function for preview rendering
         #    The logic for "preview every Nth step" is implemented here
         preview_format = "JPEG"
         previewer = latent_preview.get_previewer(device, model.model.latent_format)
         pbar = comfy.utils.ProgressBar(steps)
-        
+
         def custom_callback(step, x0, x, total_steps):
             # Render preview only if the current step (step) is a multiple of preview_freq
             # or on the final step
@@ -163,7 +166,7 @@ class DA_Enhanced_KSampler:
             disable_pbar=False,
             seed=seed
         )
-        
+
         # 4. Format output data
         out = latent_image.copy()
         out["samples"] = samples
@@ -175,7 +178,7 @@ try:
     UPSCALE_AVAILABLE = True
 except ImportError:
     UPSCALE_AVAILABLE = False
-    print("[TiledESRGANUpscaler] Warning: comfy_extras.nodes_upscale_model not found. Upscale model will be ignored.") 
+    logger.warning("[TiledESRGANUpscaler] Warning: comfy_extras.nodes_upscale_model not found. Upscale model will be ignored.")
 
 class DA_TiledUpscaler:
     @classmethod
@@ -211,7 +214,7 @@ class DA_TiledUpscaler:
         "Tiled diffusion upscaling with optional ESRGAN pre-scaling. "
         "Memory-efficient processing of large images in tiles, featuring seamless overlap blending, configurable denoise strength, and preview callbacks for detail enhancement without VRAM exhaustion."
     )
-    
+
     def upscale_full_image(self, image, target_size, upscale_model_opt):
         new_H, new_W = target_size
         if upscale_model_opt is not None and UPSCALE_AVAILABLE:
@@ -272,7 +275,7 @@ class DA_TiledUpscaler:
             return tile
         # Convert to (B, C, H, W)
         tile_nchw = tile.permute(0, 3, 1, 2)
-        
+
         # Determine padding mode:
         # 'reflect' is nicer but requires pad < dim size for each padded dimension
         # Use 'replicate' if any padding is too large or if dimension is too small
@@ -284,7 +287,7 @@ class DA_TiledUpscaler:
         # Also if any dimension is 1, reflect fails
         if orig_h == 1 or orig_w == 1:
             use_reflect = False
-        
+
         mode = 'reflect' if use_reflect else 'replicate'
         # Pad order: (left, right, top, bottom) for (W, H)
         padded_nchw = F.pad(tile_nchw, (0, pad_right, 0, pad_bottom), mode=mode)
@@ -298,13 +301,13 @@ class DA_TiledUpscaler:
     def upscale_process(self, image, vae, upscale_factor, tile_size, overlap, seed,
                         steps, cfg, denoise, positive, negative, sampler_name, scheduler,
                         model, upscale_model_opt=None, preview_freq=1, force_full_tiles=False):
-        
+
         torch.manual_seed(seed)
         B, H, W, C = image.shape
         new_H = int(H * upscale_factor)
         new_W = int(W * upscale_factor)
-        print(f"[TiledUpscaler] Target size: {new_H}x{new_W}")
-        
+        logger.info(f"[TiledUpscaler] Target size: {new_H}x{new_W}")
+
         # ANSI color codes for terminal output
         COLOR_WARNING = "\033[93m"    # yellow
         COLOR_RESET = "\033[0m"
@@ -314,11 +317,11 @@ class DA_TiledUpscaler:
             print(f"{COLOR_WARNING}[TiledUpscaler] WARNING: Tile size ({tile_size}) exceeds upscaled image dimensions ({new_H}x{new_W}) while 'force_full_tiles' is disabled. This will cause tensor size mismatches. Consider enabling 'force_full_tiles', reducing tile_size, or increasing upscale_factor.{COLOR_RESET}")
             force_full_tiles = True
             print(f"{COLOR_WARNING}[TiledUpscaler] Automatically enabling 'force_full_tiles' to continue processing.{COLOR_RESET}")
-        
+
         # 1. Pre-scale the entire image first
         print("[TiledUpscaler] Pre-upscaling the full image...")
         full_upscaled = self.upscale_full_image(image, (new_H, new_W), upscale_model_opt)
-        
+
         # 2. Tile parameters
         tile_sz = tile_size
         overlap_px = overlap
@@ -357,14 +360,14 @@ class DA_TiledUpscaler:
                 orig_w = x_end - x
                 tile = full_upscaled[:, y:y_end, x:x_end, :]
                 print(f"[Tile {current_tile+1}/{total_tiles}] original size={orig_h}x{orig_w}")
-                
+
                 # Pad to full tile size if requested and needed
                 if force_full_tiles and (orig_h != tile_sz or orig_w != tile_sz):
                     padded_tile = self.pad_to_full(tile, tile_sz, tile_sz)
                     process_tile = padded_tile
                 else:
                     process_tile = tile
-                
+
                 # Calculate the starting global step for this tile
                 start_global_step = current_tile * steps
 
@@ -392,18 +395,18 @@ class DA_TiledUpscaler:
                     pbar, previewer, preview_format,
                     current_tile, total_tiles, steps
                 )
-                
+
                 # Process tile (may be padded)
                 refined_full = self.diffuse_tile(process_tile, vae, model, positive, negative,
                                                  seed, steps, cfg, denoise, sampler_name, scheduler,
                                                  callback=callback_func)
-                
+
                 # If tile was padded, crop back to original dimensions
                 if force_full_tiles and (orig_h != tile_sz or orig_w != tile_sz):
                     refined = refined_full[:, :orig_h, :orig_w, :]
                 else:
                     refined = refined_full
-                
+
                 # Smooth blending with mask based on original tile size
                 mask = self.make_weight_mask(orig_h, orig_w, overlap_px)
                 mask = mask.to(refined.device)
@@ -462,12 +465,12 @@ class DA_RefineTaskNode:
     DESCRIPTION = (
         "Defines a specific refinement task by combining a YOLO model selection with parameters like denoising strength, crop size, and padding. "
         "It allows you to build a stack of multiple detection-based refinement tasks to be processed in sequence."
-    )    
+    )
 
     def add_task(self, yolo_model, confidence, crop_padding, target_size, denoise, scale_denoise, seed_shift, positive, negative, prev_stack=None):
         # Copy the previous stack to avoid mutating data during graph re-runs
         stack = list(prev_stack) if prev_stack is not None else []
-        
+
         if yolo_model != "none":
             task = {
                 "yolo_model": yolo_model,
@@ -481,7 +484,7 @@ class DA_RefineTaskNode:
                 "negative": negative,
             }
             stack.append(task)
-            
+
         return (stack,)
 
 # ==============================================================================
@@ -546,17 +549,17 @@ class DA_MasterRefiner:
     def calculate_dynamic_denoise(self, base_denoise, mode, box_area, total_area):
         if mode == "fixed" or total_area == 0:
             return base_denoise
-        
+
         # Relative area of the object (e.g., from 0.01 to 0.5 of the whole frame)
         ratio = min(max(box_area / total_area, 0.01), 0.5) / 0.5 # Normalize to [0.02 .. 1.0]
-        
+
         if mode == "smaller_less":
             # The smaller the object, the softer the impact (from 40% to 100% of base_denoise)
             factor = 0.4 + 0.6 * ratio
         elif mode == "smaller_more":
             # The smaller the object, the stronger the redraw (from 100% to 40%)
             factor = 1.0 - 0.6 * ratio
-            
+
         return round(min(max(base_denoise * factor, 0.05), 1.0), 3)
 
     # Detect objects via YOLO
@@ -565,10 +568,10 @@ class DA_MasterRefiner:
         if not model_path:
             print(f"[DA_Refiner] Warning: Model not found: {model_name}")
             return [[] for _ in range(images_tensor.shape[0])]
-        
+
         yolo = YOLO(model_path)
         batch_boxes = []
-        
+
         # Run the detector over each image in the batch
         for b in range(images_tensor.shape[0]):
             img_np = (images_tensor[b:b+1].cpu().numpy() * 255).clip(0, 255).astype("uint8")[0]
@@ -578,7 +581,7 @@ class DA_MasterRefiner:
                 for box in r.boxes.xyxy.cpu().numpy():
                     boxes.append([int(coord) for coord in box])
             batch_boxes.append(boxes)
-            
+
         del yolo
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
@@ -598,7 +601,7 @@ class DA_MasterRefiner:
         # Structure: execution_plan[task_idx] = [boxes_img_0, boxes_img_1, ...]
         execution_plan = []
         total_objects_count = 0
-        
+
         for task in refine_stack:
             batch_boxes = self.detect_boxes_for_batch(canvas, task["yolo_model"], task["confidence"])
             execution_plan.append(batch_boxes)
@@ -629,7 +632,7 @@ class DA_MasterRefiner:
                 if previewer_ref is not None and freq > 0 and ((step + 1) % freq == 0 or (step + 1) == total_steps_local):
                     preview_bytes = previewer_ref.decode_latent_to_preview_image(fmt, x0)
                 pbar_ref.update_absolute(global_step, total_steps, preview_bytes)
-                
+
                 percent = (step + 1) / steps_local
                 bar_len = 25
                 filled = int(bar_len * percent)
@@ -645,7 +648,7 @@ class DA_MasterRefiner:
         for task_idx, task in enumerate(refine_stack):
             batch_boxes = execution_plan[task_idx]
             shift = task.get("seed_shift", 0)
-            
+
             for b in range(B):
                 boxes = batch_boxes[b]
                 if not boxes:
@@ -664,7 +667,7 @@ class DA_MasterRefiner:
                         continue
                     # Extract crop
                     crop = canvas[b:b+1, cy1:cy2, cx1:cx2, :]
-                
+
                     # Calculate denoise for specific object
                     box_area = (x2 - x1) * (y2 - y1)
                     current_denoise = self.calculate_dynamic_denoise(
@@ -689,20 +692,20 @@ class DA_MasterRefiner:
                     # Account for client seed_shift with a large step to avoid collisions between objects
                     current_seed = (seed + (shift * 100000) + (b * 10000) + (task_idx * 1000) + box_idx) & 0xffffffffffffffff
                     noise = comfy.sample.prepare_noise(latent, current_seed, None)
-                    
+
                     samples = comfy.sample.sample(
                         model, noise, steps, cfg, sampler_name, scheduler,
                         task["positive"], task["negative"], latent, denoise=current_denoise,
                         disable_pbar=True,
                         callback=callback_func
                     )
-                    
+
                     decoded = vae.decode(samples.cpu())
                     # -------------------------
                     # If VAE (as in Krea2) returned a 5D tensor [B, F, H, W, C], cast it to 4D [B, H, W, C]
                     if decoded.ndim == 5:
                         decoded = decoded[:, 0]
-                    
+
                     # Return crop to original size [orig_h, orig_w]
                     dec_nchw = decoded.permute(0, 3, 1, 2)
                     restored_nchw = F.interpolate(dec_nchw, size=(orig_h, orig_w), mode="bicubic", align_corners=False)

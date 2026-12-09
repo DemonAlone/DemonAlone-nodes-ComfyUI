@@ -31,9 +31,9 @@ def images_grid_by_x(
 
     total_w = x_count * cell_w + (x_count - 1) * gap
     total_h = y_count * cell_h + (y_count - 1) * gap
-    
+
     grid = Image.new("RGB", (total_w, total_h), bg_color)
-    
+
     # Place each image into its appropriate position in the grid
     for idx, img in enumerate(images):
         x_idx = idx // y_count
@@ -57,11 +57,11 @@ class FeedbackNode:
     def preview_images(self, images, filename_prefix="MyXYZ"):
         if not images or len(images) == 0:
             return []
-        
+
         # Get save parameters from the first image
         full_output_folder, filename, counter, subfolder, filename_prefix = folder_paths.get_save_image_path(
             filename_prefix, self.output_dir, images[0].shape[1], images[0].shape[0])
-        
+
         results = []
         for image in images:
             # Convert tensor to array for PIL
@@ -118,10 +118,10 @@ class MyXYZHelper:
 
         len_x, len_y, len_z = len(x_list), len(y_list), len(z_list)
         total_per_page = len_x * len_y
-        
+
         z_idx = (index // total_per_page) % len_z
         adj_idx = index % total_per_page
-        
+
         y_idx = adj_idx % len_y
         x_idx = (adj_idx // len_y) % len_x
 
@@ -134,12 +134,12 @@ class MyXYZHelper:
         z_label = f"{z_pre}: {z_list[z_idx]!s}" if z_pre else str(z_list[z_idx])
 
         XYZ_GRID_CONTROL = (
-            total_per_page, 
-            0 if force_reset else adj_idx, 
+            total_per_page,
+            0 if force_reset else adj_idx,
             y_ann, # Passing vertical headers
             x_ann, # Passing horizontal headers
             len_x, # Grid width (number of columns along the X axis)
-            kwargs.get('font_size', 50), 
+            kwargs.get('font_size', 50),
             kwargs.get('grid_gap', 20),
             z_label,
             z_idx,
@@ -178,7 +178,7 @@ class MyXYGridAccumulator(FeedbackNode):
     def run(self, images, XYZ_GRID_CONTROL, show_previews, max_preview_mp, max_preview_side, unique_id):
         # Unpacking controls
         count, reset_val, y_txt, x_txt, x_size, f_size, gap, z_label, *_ = XYZ_GRID_CONTROL
-        
+
         # --- 1. Batch accumulation ---
         if reset_val == 0:
             MyXYGridAccumulator.image_batch = images
@@ -187,10 +187,10 @@ class MyXYGridAccumulator(FeedbackNode):
                 MyXYGridAccumulator.image_batch = images
             else:
                 MyXYGridAccumulator.image_batch = torch.cat((
-                    MyXYGridAccumulator.image_batch, 
+                    MyXYGridAccumulator.image_batch,
                     images.to(MyXYGridAccumulator.image_batch.device)
                 ), dim=0)
-        
+
         curr_num = MyXYGridAccumulator.image_batch.shape[0]
 
         # If the page is not yet filled, block execution (and optionally show previews of individual cells)
@@ -222,12 +222,12 @@ class MyXYGridAccumulator(FeedbackNode):
 
         # --- 3. Basic grid (cells only, no labels) ---
         base_grid = images_grid_by_x(pil_images, max_x_items=x_size, gap=gap)
-        
+
         # --- 4. Function for drawing labels on the passed grid ---
         def add_labels_to_grid(grid_img, x_texts, y_texts, z_label, font, font_big, gap, cell_w, cell_h, y_count, x_count, max_y_width=400):
             img = grid_img.copy()
             draw = ImageDraw.Draw(img)
-            
+
             # Settings
             x_text_padding = 5
             y_text_padding = 10
@@ -392,8 +392,8 @@ class MyXYGridAccumulator(FeedbackNode):
         if show_previews:
             ui_res = self.preview_images([page_imgs[i] for i in range(count)])
 
-        return {"result": (full_tensor, preview_tensor), "ui": {"images": ui_res}}   
-        
+        return {"result": (full_tensor, preview_tensor), "ui": {"images": ui_res}}
+
 # --- 3. SUPER STACKER (final batch) ---
 class MyXYZSuperStacker:
 
@@ -440,14 +440,14 @@ class MyXYZSuperStacker:
             return (full_stack, resized_stack)
         else:
             return (ExecutionBlocker(None), ExecutionBlocker(None))
-     
+
 class XYZConflictValidatorAndSwitch:
     @classmethod
     def INPUT_TYPES(cls):
         return {
             "required": {
                 "output_type": (["STRING", "INT", "FLOAT", "*"],),
-                "global_val": ("*",), 
+                "global_val": ("*",),
             },
             "optional": {
                 "x": ("*",),
@@ -468,7 +468,7 @@ class XYZConflictValidatorAndSwitch:
     def execute(self, output_type, global_val, **kwargs):
         # 1. Multiple choice check (Axis conflict)
         active_inputs = {k: v for k, v in kwargs.items() if v is not None}
-        
+
         if len(active_inputs) > 1:
             raise ValueError(f"⚠️ XYZ Conflict: Few active parameters of the same type: {list(active_inputs.keys())}")
 

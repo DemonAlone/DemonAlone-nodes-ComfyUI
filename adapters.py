@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 class AnyAdapterNode:
     @classmethod
     def INPUT_TYPES(cls):
@@ -7,10 +11,10 @@ class AnyAdapterNode:
     FUNCTION = "adapt"
     CATEGORY = "utils"
     DESCRIPTION = (
-        "A flexible pass-through node that accepts any input type. " 
+        "A flexible pass-through node that accepts any input type. "
         "It safely forwards data downstream or returns a clean None output if the input is unconnected, ensuring pipeline stability without breaking custom workflows."
-    )    
-        
+    )
+
     def adapt(self, input_any=None):
         """
         If the input is not connected, `input_any` will be None.
@@ -21,7 +25,7 @@ class AnyAdapterNode:
             # Returning a single element – ComfyUI expects at least one output value.
             return (None,)
         return (input_any,)
-        
+
 class AnytoIntegerAdapterNode:
     @classmethod
     def INPUT_TYPES(cls):
@@ -34,7 +38,7 @@ class AnytoIntegerAdapterNode:
         "Safely converts any compatible input value into an integer. "
         "If the conversion fails or is impossible, it returns None without crashing the workflow."
     )
-    
+
     def adapt(self, input_any=None):
         """
         Converts the input data to an integer. If conversion is impossible, returns None
@@ -54,7 +58,7 @@ class AnytoFloatAdapterNode:
     FUNCTION = "adapt"
     CATEGORY = "utils"
     DESCRIPTION = (
-        "Safely converts any compatible input value into a floating-point number. " 
+        "Safely converts any compatible input value into a floating-point number. "
         "If the conversion fails or is impossible, it returns None to prevent workflow errors."
     )
 
@@ -83,7 +87,7 @@ class AnyConcatNode:
     FUNCTION = "concat"
     CATEGORY = "utils"
     DESCRIPTION = (
-        "Concatenates any number of up to 5 text inputs into a single string using a custom delimiter. " 
+        "Concatenates any number of up to 5 text inputs into a single string using a custom delimiter. "
         "Acts as a flexible joiner that automatically ignores unconnected slots, ideal for building dynamic text prompts or combining parameters from various sources."
     )
 
@@ -132,12 +136,12 @@ class StringToFloatNode:
         "Converts a text input string into a floating-point number with error handling. "
         "If the string cannot be parsed as a valid float, it logs the issue and returns 0.0 to keep the pipeline running smoothly."
     )
-    
+
     def convert(self, text_value):
         try:
             return (float(text_value),)
         except (ValueError, TypeError) as e:
-            print(f"[StringToFloatNode] Conversion error for '{text_value}': {e}")
+            logger.warning(f"[StringToFloatNode] Conversion error for '{text_value}': {e}")
             return (0.0,)
 
 class StringToIntNode:
@@ -157,13 +161,12 @@ class StringToIntNode:
         "Safely converts a text input string into an integer. "
         "Automatically handles parsing errors by logging them and returning 0 as a fallback, ensuring the workflow continues without crashing on invalid numeric strings."
     )
-    
+
     def convert(self, text_value):
         try:
             return (int(text_value),)
         except (ValueError, TypeError) as e:
-            # Log the error in the console; here we simply return 0
-            print(f"[StringToIntNode] Conversion error for '{text_value}': {e}")
+            logger.warning(f"[StringToIntNode] Conversion error for '{text_value}': {e}")
             return (0,)
 
 # modified node TextConcat from https://github.com/bash-j/mikey_nodes
@@ -187,4 +190,4 @@ class TextConcatNode:
                text4="", text5=""):
         """Collect non‑empty strings into a single text."""
         texts = [t for t in (text1, text2, text3, text4, text5) if t]
-        return (delimiter.join(texts),)   
+        return (delimiter.join(texts),)

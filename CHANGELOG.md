@@ -1,3 +1,6 @@
+## 5.9.0
+- Clean up, formatting, changed logging system.
+
 ## 5.8.7
 - Changed ImagGrid rendering for NativeXYZGridRenderer
 

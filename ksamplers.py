@@ -1,3 +1,4 @@
+import logging
 import math
 import os
 import sys
@@ -12,6 +13,8 @@ import latent_preview
 import torch
 from torch.nn import functional as F
 from ultralytics import YOLO
+
+logger = logging.getLogger(__name__)
 
 import nodes
 
@@ -112,7 +115,7 @@ class DA_Enhanced_KSampler:
             try:
                 model = self._apply_shift(model, shift)
             except Exception as e: # noqa: BLE001
-                print(f"[DA_Enhanced_KSampler] error applying Model_Shift: {e}")
+                logger.error(f"[DA_Enhanced_KSampler] error applying Model_Shift: {e}")
         # 1. Data preparation (almost identical to common_ksampler)
         device = comfy.model_management.get_torch_device()
         latent_samples = latent_image["samples"]
@@ -175,7 +178,7 @@ try:
     UPSCALE_AVAILABLE = True
 except ImportError:
     UPSCALE_AVAILABLE = False
-    print("[TiledESRGANUpscaler] Warning: comfy_extras.nodes_upscale_model not found. Upscale model will be ignored.")
+    logger.warning("[TiledESRGANUpscaler] Warning: comfy_extras.nodes_upscale_model not found. Upscale model will be ignored.")
 
 class DA_TiledUpscaler:
     @classmethod
@@ -303,7 +306,7 @@ class DA_TiledUpscaler:
         B, H, W, C = image.shape
         new_H = int(H * upscale_factor)
         new_W = int(W * upscale_factor)
-        print(f"[TiledUpscaler] Target size: {new_H}x{new_W}")
+        logger.info(f"[TiledUpscaler] Target size: {new_H}x{new_W}")
 
         # ANSI color codes for terminal output
         COLOR_WARNING = "\033[93m"    # yellow

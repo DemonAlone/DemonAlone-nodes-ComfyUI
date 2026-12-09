@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 class AnyAdapterNode:
     @classmethod
     def INPUT_TYPES(cls):
@@ -137,7 +141,7 @@ class StringToFloatNode:
         try:
             return (float(text_value),)
         except (ValueError, TypeError) as e:
-            print(f"[StringToFloatNode] Conversion error for '{text_value}': {e}")
+            logger.warning(f"[StringToFloatNode] Conversion error for '{text_value}': {e}")
             return (0.0,)
 
 class StringToIntNode:
@@ -162,8 +166,7 @@ class StringToIntNode:
         try:
             return (int(text_value),)
         except (ValueError, TypeError) as e:
-            # Log the error in the console; here we simply return 0
-            print(f"[StringToIntNode] Conversion error for '{text_value}': {e}")
+            logger.warning(f"[StringToIntNode] Conversion error for '{text_value}': {e}")
             return (0,)
 
 # modified node TextConcat from https://github.com/bash-j/mikey_nodes

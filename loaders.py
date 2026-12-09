@@ -46,7 +46,7 @@ class DA_LoadDiffusionModelAdvanced:
         # Clear the dictionary from None values so that ComfyUI uses its defaults
         model_options = {k: v for k, v in model_options.items() if v is not None}
 
-        print(f"Loading custom diffusion model: {model_name} with dtype: {weight_dtype}")
+        logger.info(f"Loading custom diffusion model: {model_name} with dtype: {weight_dtype}")
 
         patched_model = comfy.sd.load_diffusion_model(model_path, model_options=model_options)
 
@@ -76,7 +76,7 @@ class DA_LoadCheckpointAdvanced:
         if not os.path.exists(ckpt_path):
             raise FileNotFoundError(f"Checkpoint file not found: {ckpt_path}")
 
-        print(f"Loading custom checkpoint: {ckpt_name}")
+        logger.info(f"Loading custom checkpoint: {ckpt_name}")
 
         # Call the native ComfyUI function to load the checkpoint.
         out = comfy.sd.load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, embedding_directory=folder_paths.get_folder_paths("embeddings"))
@@ -141,7 +141,7 @@ class DA_LatentLoader:
             size = offsets[1] - offsets[0]
             raw = data[data_start : data_start + size]
             tensor = torch.frombuffer(bytearray(raw), dtype=torch.float32).reshape(shape).clone()
-            print(f"[LatentLoaderBrowser] {latent_file}: shape={tensor.shape}, min={tensor.min().item():.4f}, max={tensor.max().item():.4f}, mean={tensor.mean().item():.4f}")
+            logger.info(f"[LatentLoaderBrowser] {latent_file}: shape={tensor.shape}, min={tensor.min().item():.4f}, max={tensor.max().item():.4f}, mean={tensor.mean().item():.4f}")
             return ({"samples": tensor},)
         # fallback to old formats
         tensor = self._legacy_load(data[json_end:])

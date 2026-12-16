@@ -1,4 +1,4 @@
-from .adapters import (
+from .simple_adapters import (
     AnyAdapterNode,
     AnyConcatNode,
     AnytoFloatAdapterNode,
@@ -31,6 +31,7 @@ from .loaders import (
     DA_LoadCheckpointAdvanced,
     DA_LoadDiffusionModelAdvanced,
 )
+from .ming_adapter import DA_MingLayoutCaption
 from .nodes import (
     ConditionalVAEDecodePreview,
     DA_BusInNode,
@@ -158,6 +159,7 @@ NODE_CLASS_MAPPINGS = {
     "VAESelectorNode": VAESelectorNode,
     "WanNumFramesNode": WanNumFramesNode,
     "XYZConflictValidatorAndSwitch": XYZConflictValidatorAndSwitch,
+    "DA_MingLayoutCaption": DA_MingLayoutCaption,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -230,4 +232,5 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "VAESelectorNode": "VAE Selector",
     "WanNumFramesNode": " Wan Number of Frames",
     "XYZConflictValidatorAndSwitch": "XYZ ConflictValidator And Switch",
+    "DA_MingLayoutCaption": "DA_MingLayoutCaption",
 }

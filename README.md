@@ -14,4 +14,6 @@ This repository bundles a set of lightweight utility nodes for *ComfyUI* that we
 
 * **DA_RefineTaskNode** and **DA_MasterRefiner** inspired by **Face Detailer** from  [ComfyUI-Impact-Pack](https://github.com/ltdrdata/ComfyUI-Impact-Pack)
 
+* **DA_MingLayoutCaption** is based on **MingLayoutCaption** by **sj4ai** from [Civitai](https://civitai.red/models/3042703/ming-image-edit-workflow-enhancement?modelVersionId=3458646)
+
 Created with the assistance of **Google Gemini**/**Gemma**, **Qwen**, **GPT-OSS**, **DeepSeek**.

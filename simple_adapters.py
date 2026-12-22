@@ -45,8 +45,8 @@ class AnytoIntegerAdapterNode:
         """
         try:
             return (int(input_any),)
-        except (ValueError, TypeError):
-            print(f"Cannot convert '{input_any}' to an integer.")
+        except (ValueError, TypeError) as e:
+            logger.warning(f"[AnytoIntegerAdapterNode] Cannot convert '{input_any}' to an integer. Error: {e}")
             return (None,)
 
 class AnytoFloatAdapterNode:
@@ -68,8 +68,8 @@ class AnytoFloatAdapterNode:
         """
         try:
             return (float(input_any),)
-        except (ValueError, TypeError):
-            print(f"Cannot convert '{input_any}' to an integer.")
+        except (ValueError, TypeError) as e:
+            logger.warning(f"[AnytoFloatAdapterNode] Cannot convert '{input_any}' to a float. Error: {e}")
             return (None,)
 
 class AnyConcatNode:

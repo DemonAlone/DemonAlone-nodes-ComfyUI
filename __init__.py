@@ -89,6 +89,7 @@ from .xyz_selectors_and_generators import (
     VAEGeneratorNode,
     VAESelectorNode,
 )
+from .sbs_converters import DA_StereoSBS_video
 
 NODE_CLASS_MAPPINGS = {
     "AnyAdapterNode": AnyAdapterNode,
@@ -160,6 +161,7 @@ NODE_CLASS_MAPPINGS = {
     "WanNumFramesNode": WanNumFramesNode,
     "XYZConflictValidatorAndSwitch": XYZConflictValidatorAndSwitch,
     "DA_MingLayoutCaption": DA_MingLayoutCaption,
+    "DA_StereoSBS_video": DA_StereoSBS_video,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -233,4 +235,5 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "WanNumFramesNode": " Wan Number of Frames",
     "XYZConflictValidatorAndSwitch": "XYZ ConflictValidator And Switch",
     "DA_MingLayoutCaption": "DA_MingLayoutCaption",
+    "DA_StereoSBS_video": "DA_StereoSBS_video",
 }

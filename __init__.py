@@ -90,6 +90,12 @@ from .xyz_selectors_and_generators import (
     VAESelectorNode,
 )
 from .sbs_converters import DA_StereoSBS_video
+from .depth_anything_v2 import (
+    DA_DepthAnythingV2Loader,
+    DA_DepthAnythingV2Preprocess,
+    DA_DepthAnythingV2VideoPreprocess
+)
+
 
 NODE_CLASS_MAPPINGS = {
     "AnyAdapterNode": AnyAdapterNode,
@@ -162,6 +168,9 @@ NODE_CLASS_MAPPINGS = {
     "XYZConflictValidatorAndSwitch": XYZConflictValidatorAndSwitch,
     "DA_MingLayoutCaption": DA_MingLayoutCaption,
     "DA_StereoSBS_video": DA_StereoSBS_video,
+    "DA_DepthAnythingV2Loader": DA_DepthAnythingV2Loader,
+    "DA_DepthAnythingV2Preprocess": DA_DepthAnythingV2Preprocess,
+    "DA_DepthAnythingV2VideoPreprocess": DA_DepthAnythingV2VideoPreprocess,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -236,4 +245,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "XYZConflictValidatorAndSwitch": "XYZ ConflictValidator And Switch",
     "DA_MingLayoutCaption": "DA_MingLayoutCaption",
     "DA_StereoSBS_video": "DA_StereoSBS_video",
+    "DA_DepthAnythingV2Loader": "DA Depth AnythingV2 Loader",
+    "DA_DepthAnythingV2Preprocess": "DA Depth AnythingV2 Preprocessor",
+    "DA_DepthAnythingV2VideoPreprocess": "DA DepthAnythingV2 VideoPreprocess",
 }

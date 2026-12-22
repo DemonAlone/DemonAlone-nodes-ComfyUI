@@ -1,3 +1,6 @@
+## 6.1.3
+- Internal fixes.
+
 ## 6.1.0
 - Added DA_StereoSBS_video.
 

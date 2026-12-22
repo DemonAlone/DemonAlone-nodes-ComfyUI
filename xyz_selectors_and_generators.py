@@ -1,8 +1,10 @@
 import os
+import logging
 
 import comfy.samplers
 import folder_paths
 
+logger = logging.getLogger(__name__)
 
 def get_diffusion_model_file_list():
     diffusion_models = folder_paths.get_filename_list("diffusion_models")
@@ -26,7 +28,8 @@ class DiffusionModelGeneratorNode:
         selected = []
         for i in range(10):
             name = kwargs.get(f"diff_model_{i+1}")
-            if name and name != "none": selected.append(name)
+            if name and name != "none":
+                selected.append(name)
         string_output = ", ".join(selected)
         list_output = selected
         return (string_output, list_output)
@@ -73,7 +76,8 @@ class SamplerGeneratorNode:
         selected = []
         for i in range(14):
             name = kwargs.get(f"sampler_{i+1}")
-            if name and name != "none": selected.append(name)
+            if name and name != "none":
+                selected.append(name)
         string_output = ", ".join(selected)
         list_output = selected
         return (string_output, list_output)
@@ -98,7 +102,7 @@ class SamplerSelectorFromStringNode:
 
     def get_names(self, sampler_name_str):
         if sampler_name_str not in comfy.samplers.KSampler.SAMPLERS:
-            print(f"Warning: Sampler '{sampler_name_str}' not found. Fallback to euler.")
+            logger.warning(f"Warning: Sampler '{sampler_name_str}' not found. Fallback to euler.")
             return ("euler",)
         return (sampler_name_str,)
 
@@ -148,7 +152,8 @@ class SchedulerGeneratorNode:
         selected = []
         for i in range(10):
             name = kwargs.get(f"scheduler_{i+1}")
-            if name and name != "none": selected.append(name)
+            if name and name != "none":
+                selected.append(name)
         string_output = ", ".join(selected)
         list_output = selected
         return (string_output, list_output)
@@ -221,7 +226,8 @@ class ModelGeneratorNode:
         selected = []
         for i in range(10):
             name = kwargs.get(f"model_{i+1}")
-            if name and name != "none": selected.append(name)
+            if name and name != "none":
+                selected.append(name)
         string_output = ", ".join(selected)
         list_output = selected
         return (string_output, list_output)
@@ -285,7 +291,7 @@ class TextEncoderSelectorNode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                # Input: one Text‑Encoder. Combo‑menu will be built from files in the “text_encoders” folder.
+                # Input: one Text‑Encoder. Combo‑menu will be built from files in the "text_encoders" folder.
                 "enc_name": (
                     folder_paths.get_filename_list("text_encoders"),
                 ),
@@ -341,7 +347,7 @@ class VAESelectorNode:
     def INPUT_TYPES(cls):
         return {
             "required": {
-                # Input: one VAE. Combo‑menu will be built from files in the “vae” folder.
+                # Input: one VAE. Combo‑menu will be built from files in the "vae" folder.
                 "vae_name": (
                     folder_paths.get_filename_list("vae"),
                 ),
@@ -413,7 +419,7 @@ class LORASelectorNode:
             if not path or path == "none":
                 continue
 
-            # --- 1. Special “Empty_value” item -----------------------------
+            # --- 1. Special "Empty_value" item -----------------------------
             if path == "Empty_value":
                 # Insert an empty string / space (no actual LoRA tag will appear)
                 parts.append("")          # nothing is added to the final string

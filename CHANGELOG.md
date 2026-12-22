@@ -1,3 +1,6 @@
+## 6.1.0
+- Added DA_StereoSBS_video.
+
 ## 6.0.0
 - Added DA_MingLayoutCaption.
 

@@ -91,7 +91,8 @@ class DA_Enhanced_KSampler:
         import comfy.model_sampling
         sampling_base   = comfy.model_sampling.ModelSamplingDiscreteFlow
         sampling_type   = comfy.model_sampling.CONST
-        class ModelSamplingAdvanced(sampling_base, sampling_type): pass
+        class ModelSamplingAdvanced(sampling_base, sampling_type):
+            pass
         model_sampling = ModelSamplingAdvanced(model.model.model_config)
         model_sampling.set_parameters(shift=shift, multiplier=multiplier)
         m.add_object_patch("model_sampling", model_sampling)
@@ -308,18 +309,14 @@ class DA_TiledUpscaler:
         new_W = int(W * upscale_factor)
         logger.info(f"[TiledUpscaler] Target size: {new_H}x{new_W}")
 
-        # ANSI color codes for terminal output
-        COLOR_WARNING = "\033[93m"    # yellow
-        COLOR_RESET = "\033[0m"
-
         # Checking whether the tile size exceeds the final image
         if not force_full_tiles and (new_H < tile_size or new_W < tile_size):
-            print(f"{COLOR_WARNING}[TiledUpscaler] WARNING: Tile size ({tile_size}) exceeds upscaled image dimensions ({new_H}x{new_W}) while 'force_full_tiles' is disabled. This will cause tensor size mismatches. Consider enabling 'force_full_tiles', reducing tile_size, or increasing upscale_factor.{COLOR_RESET}")
+            logger.warning(f"[TiledUpscaler] WARNING: Tile size ({tile_size}) exceeds upscaled image dimensions ({new_H}x{new_W}) while 'force_full_tiles' is disabled. This will cause tensor size mismatches. Consider enabling 'force_full_tiles', reducing tile_size, or increasing upscale_factor.")
             force_full_tiles = True
-            print(f"{COLOR_WARNING}[TiledUpscaler] Automatically enabling 'force_full_tiles' to continue processing.{COLOR_RESET}")
+            logger.info("[TiledUpscaler] Automatically enabling 'force_full_tiles' to continue processing.")
 
         # 1. Pre-scale the entire image first
-        print("[TiledUpscaler] Pre-upscaling the full image...")
+        logger.info("[TiledUpscaler] Pre-upscaling the full image...")
         full_upscaled = self.upscale_full_image(image, (new_H, new_W), upscale_model_opt)
 
         # 2. Tile parameters
@@ -331,7 +328,7 @@ class DA_TiledUpscaler:
         tiles_y = max(1, math.ceil((new_H - overlap_px) / step))
         tiles_x = max(1, math.ceil((new_W - overlap_px) / step))
         total_tiles = tiles_y * tiles_x
-        print(f"[TiledUpscaler] Grid: {tiles_y}x{tiles_x} = {total_tiles} tiles, tile size={tile_sz}, overlap={overlap_px}, step={step}")
+        logger.info(f"[TiledUpscaler] Grid: {tiles_y}x{tiles_x} = {total_tiles} tiles, tile size={tile_sz}, overlap={overlap_px}, step={step}")
 
         # Global progress bar for all steps across all tiles
         total_steps_all = total_tiles * steps
@@ -342,8 +339,8 @@ class DA_TiledUpscaler:
         try:
             previewer = latent_preview.get_previewer(device, model.model.latent_format)
             preview_format = "JPEG"
-        except Exception as e: # noqa: BLE001
-            print(f"[TiledUpscaler] Preview not available: {e}")
+        except Exception as e:
+            logger.warning(f"[TiledUpscaler] Preview not available: {e}")
             previewer = None
 
         output_canvas = torch.zeros((B, new_H, new_W, C), dtype=image.dtype, device="cpu")
@@ -359,7 +356,7 @@ class DA_TiledUpscaler:
                 orig_h = y_end - y
                 orig_w = x_end - x
                 tile = full_upscaled[:, y:y_end, x:x_end, :]
-                print(f"[Tile {current_tile+1}/{total_tiles}] original size={orig_h}x{orig_w}")
+                logger.info(f"[Tile {current_tile+1}/{total_tiles}] original size={orig_h}x{orig_w}")
 
                 # Pad to full tile size if requested and needed
                 if force_full_tiles and (orig_h != tile_sz or orig_w != tile_sz):
@@ -566,7 +563,7 @@ class DA_MasterRefiner:
     def detect_boxes_for_batch(self, images_tensor, model_name, confidence):
         model_path = get_yolo_path(model_name)
         if not model_path:
-            print(f"[DA_Refiner] Warning: Model not found: {model_name}")
+            logger.warning(f"[DA_Refiner] Warning: Model not found: {model_name}")
             return [[] for _ in range(images_tensor.shape[0])]
 
         yolo = YOLO(model_path)
@@ -609,12 +606,12 @@ class DA_MasterRefiner:
                 total_objects_count += len(boxes)
 
         if total_objects_count == 0:
-            print("[DA_Refiner] No objects detected across all tasks. Skipping refinement.")
+            logger.info("[DA_Refiner] No objects detected across all tasks. Skipping refinement.")
             return (canvas,)
 
         total_steps_all = total_objects_count * steps
         pbar = comfy.utils.ProgressBar(total_steps_all)
-        print(f"[DA_Refiner] Found {total_objects_count} object(s) across {len(refine_stack)} task(s). Total steps: {total_steps_all}")
+        logger.info(f"[DA_Refiner] Found {total_objects_count} object(s) across {len(refine_stack)} task(s). Total steps: {total_steps_all}")
 
         # Initialize previewer only if preview_freq > 0
         previewer = None
@@ -623,7 +620,7 @@ class DA_MasterRefiner:
             try:
                 previewer = latent_preview.get_previewer(device, model.model.latent_format)
             except Exception as e: # noqa: BLE001
-                print(f"[DA_Refiner] Preview init failed: {e}")
+                logger.warning(f"[DA_Refiner] Preview init failed: {e}")
 
         def make_callback(start_step, total_steps, freq, pbar_ref, previewer_ref, fmt, obj_idx, total_objs, steps_local):
             def callback(step, x0, x, total_steps_local):
@@ -652,7 +649,7 @@ class DA_MasterRefiner:
             for b in range(B):
                 boxes = batch_boxes[b]
                 if not boxes:
-                    print(f"[DA_Refiner] No objects found for {task['yolo_model']}.")
+                    logger.warning(f"[DA_Refiner] No objects found for {task['yolo_model']}.")
                     continue
                 for box_idx, (x1, y1, x2, y2) in enumerate(boxes):
                     pad = task["crop_padding"]

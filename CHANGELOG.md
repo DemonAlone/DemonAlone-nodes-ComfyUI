@@ -1,3 +1,6 @@
+## 6.3.0
+- Added DA_DepthAnythingV2Loader, DA_DepthAnythingV2Preprocess and DA_DepthAnythingV2VideoPreprocess.
+
 ## 6.1.3
 - Internal fixes.
 

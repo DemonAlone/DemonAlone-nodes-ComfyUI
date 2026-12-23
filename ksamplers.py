@@ -336,12 +336,12 @@ class DA_TiledUpscaler:
 
         # Initialize previewer for generating previews from latents
         device = comfy.model_management.get_torch_device()
+        preview_format = "JPEG"   # constant does not depend on initialization success
+        previewer = None
         try:
             previewer = latent_preview.get_previewer(device, model.model.latent_format)
-            preview_format = "JPEG"
-        except Exception as e:
-            logger.warning(f"[TiledUpscaler] Preview not available: {e}")
-            previewer = None
+        except Exception:  # preview optional: no TAESD weights / different latent_format API
+            logger.warning("[TiledUpscaler] Preview not available", exc_info=True)
 
         output_canvas = torch.zeros((B, new_H, new_W, C), dtype=image.dtype, device="cpu")
         weight_canvas = torch.zeros((B, new_H, new_W, C), dtype=image.dtype, device="cpu")

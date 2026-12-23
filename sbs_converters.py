@@ -1,28 +1,30 @@
 import io
+import logging
 import math
 import os
 import sys
 import time
-import uuid
-import logging
 import traceback
+import uuid
 from fractions import Fraction
-import torch
-import torch.nn.functional as F
 
 import av
-import numpy as np
 import folder_paths
+import numpy as np
+import torch
+import torch.nn.functional as F
 from comfy_api.latest._input_impl.video_types import VideoFromFile
+
 try:
     from comfy.model_management import get_torch_device
+
     _DEV = get_torch_device()
-except Exception:
+except (ImportError, RuntimeError):
     _DEV = "cuda" if torch.cuda.is_available() else "cpu"
 
 try:
     from comfy.utils import ProgressBar
-except Exception:
+except ImportError:
     ProgressBar = None
 
 logger = logging.getLogger("stereo_sbs")
@@ -30,9 +32,15 @@ _PREV_TMP = {}
 _CONV = 0.45
 
 _WARP_TIP = (
-    "backward: samples the source with a shift (stable and smooth; best for almost all scenes). "
-    "splat: forward pixel projection with z-buffer and horizontal hole filling (DIBR; useful only "
-    "with very clean depth maps and high strength)."
+    "monotonic: 1D monotonic forward-map inversion (no double contours/ghosting, clean edges; recommended). "
+    "backward: direct reverse sampling (fast, soft edges, may ghost at high strength). "
+    "splat: forward pixel projection with z-buffer and horizontal hole filling."
+)
+
+_EDGE_TIP = (
+    "none: untouched edges. "
+    "soft: smooth black vignette on the center seam to prevent VR texture bleed across the center seam. "
+    "hard: solid black border crop matching max parallax shift."
 )
 
 
@@ -88,7 +96,7 @@ def _splat_eye(img, d, shift, sign, W, H, P):
     return _fill_holes(eye, valid, zbuf.reshape(N, 1, H, W))
 
 
-def _backward_eye(img, d, shift, sign, W, H):
+def _backward_eye(img, shift, sign, W, H):
     N = img.shape[0]
     ys = torch.linspace(-1, 1, H, device=img.device)
     xs = torch.linspace(-1, 1, W, device=img.device)
@@ -97,6 +105,36 @@ def _backward_eye(img, d, shift, sign, W, H):
     g = torch.stack((gx, gy), -1)[None].expand(N, -1, -1, -1).clone()
     g[..., 0] += -sign * off
     return F.grid_sample(img, g, align_corners=True, padding_mode="border")
+
+# Monotonic 1D warp inversion and center edge masking based on comfyui_stereoscopic
+# Copyright (c) 2025 FortunaCournot, Iablunoshka, SamSeen, LobeHub, ivo (MIT License)
+
+def _monotonic_eye(img, shift, sign, W, H):
+    N = img.shape[0]
+    dev = img.device
+    xs = torch.arange(W, device=dev, dtype=torch.float32).view(1, 1, W)
+    u = xs + sign * shift[:, 0] * 0.5
+    u_mono = torch.cummax(u, dim=-1).values
+    t = xs.expand(N, H, W).contiguous()
+
+    idx_hi = torch.searchsorted(u_mono, t, right=False).clamp(0, W - 1)
+    idx_lo = (idx_hi - 1).clamp(0, W - 1)
+
+    u_lo = torch.gather(u_mono, -1, idx_lo)
+    u_hi = torch.gather(u_mono, -1, idx_hi)
+    denom = u_hi - u_lo
+    alpha = torch.where(denom > 1e-5, (t - u_lo) / denom.clamp_min(1e-5), torch.zeros_like(t))
+    alpha = alpha.clamp(0.0, 1.0)
+
+    src_x = idx_lo.float() + alpha * (idx_hi - idx_lo).float()
+    src_x = torch.where(t <= u_mono[..., :1], torch.zeros_like(src_x), src_x)
+    src_x = torch.where(t >= u_mono[..., -1:], torch.full_like(src_x, float(W - 1)), src_x)
+
+    gx = src_x * (2.0 / max(W - 1, 1)) - 1.0
+    gy = torch.linspace(-1, 1, H, device=dev).view(1, H, 1).expand(N, H, W)
+    g = torch.stack((gx, gy), dim=-1)
+    return F.grid_sample(img, g, align_corners=True, padding_mode="border")
+
 
 def _smooth_depth(d, smooth, W):
     if smooth <= 0:
@@ -112,25 +150,62 @@ def _smooth_depth(d, smooth, W):
         k2 = 2 * r2 + 1
         d = F.avg_pool2d(d, k2, stride=1, padding=r2)
     return d
-def render_sbs(rgb, depth, pct, smooth=3, squeeze=False, mode="backward"):
-    N, H, W, _ = rgb.shape
+
+
+def _apply_edge_mask(eye, sign, pct, edge_mask):
+    if edge_mask == "none" or pct <= 0:
+        return eye
+    W = eye.shape[-1]
+    pad = max(2, round(W * (pct / 100.0) * 0.5))
+    pad = min(pad, W // 8)
+    if pad <= 0:
+        return eye
+
+    dev = eye.device
+    mask = torch.ones(W, device=dev, dtype=eye.dtype)
+    if edge_mask == "hard":
+        if sign > 0:  # left eye -> right edge (center SBS)
+            mask[-pad:] = 0.0
+        else:  # right eye -> left edge (center SBS)
+            mask[:pad] = 0.0
+    else:  # soft
+        ramp = torch.linspace(0.0, 1.0, pad, device=dev, dtype=eye.dtype)
+        ramp = ramp * ramp * (3.0 - 2.0 * ramp)  # smoothstep
+        if sign > 0:
+            mask[-pad:] = ramp.flip(0)
+        else:
+            mask[:pad] = ramp
+    return eye * mask.view(1, 1, 1, W)
+
+
+def _render_sbs_tensors(img, d, pct, smooth=10, squeeze=False, mode="monotonic", edge_mask="none"):
+    _, _, H, W = img.shape
     P, out_h = H * W, H - H % 2
-    img = torch.from_numpy(rgb).to(_DEV).float().permute(0, 3, 1, 2)
-    d = torch.from_numpy(depth).to(_DEV).float().div_(255)[:, None]
     d = _smooth_depth(d, smooth, W)
     shift = (d - _CONV) * (W * pct / 100.0)
     eyes = []
     for sign in (+1, -1):
-        e = (
-            _splat_eye(img, d, shift, sign, W, H, P)
-            if mode == "splat"
-            else _backward_eye(img, d, shift, sign, W, H)
-        )
+        if mode == "monotonic":
+            e = _monotonic_eye(img, shift, sign, W, H)
+        elif mode == "splat":
+            e = _splat_eye(img, d, shift, sign, W, H, P)
+        else:
+            e = _backward_eye(img, shift, sign, W, H)
         e = e[:, :, :out_h, :]
+        e = _apply_edge_mask(e, sign, pct, edge_mask)
         if squeeze:
             e = F.interpolate(e, size=(out_h, W // 2), mode="bilinear", align_corners=False)
         eyes.append(e)
-    return torch.cat(eyes, 3).permute(0, 2, 3, 1).clamp_(0, 255).byte().cpu().numpy()
+    return torch.cat(eyes, 3)
+
+
+def render_sbs(rgb, depth, pct, smooth=10, squeeze=False, mode="monotonic", edge_mask="none"):
+    img = torch.from_numpy(rgb).to(_DEV).float().permute(0, 3, 1, 2)
+    d = torch.from_numpy(depth).to(_DEV).float().div_(255)[:, None]
+    out = _render_sbs_tensors(
+        img, d, pct, smooth=smooth, squeeze=squeeze, mode=mode, edge_mask=edge_mask
+    )
+    return out.permute(0, 2, 3, 1).clamp_(0, 255).byte().cpu().numpy()
 
 
 def _tmp_dir():
@@ -175,26 +250,25 @@ class DA_StereoSBS_video:
                 "strength_percent": (
                     "FLOAT",
                     {
-                        "default": 1.4,
+                        "default": 1.6,
                         "min": 0.0,
                         "max": 5.0,
                         "step": 0.05,
                         "tooltip": (
-                            "3D parallax in % of eye width. For 1080p/4K & VR: ~1.0-2.2%. "
-                            "Higher values (2.5-4.0%) work best on low-res video or soft depth gradients; "
-                            "excessive strength on sharp edges causes contour stretching/echo."
+                            "3D parallax in % of eye width. Typical range: 1.2-2.5%. "
+                            "With 'monotonic' warp mode, higher values stay free of double contours."
                         ),
                     },
                 ),
                 "depth_smooth": (
                     "INT",
                     {
-                        "default": 3,
+                        "default": 10,
                         "min": 0,
-                        "max": 8,
+                        "max": 32,
                         "tooltip": (
                             "Resolution-scaled soft depth smoothing (normalized to 1080p width). "
-                            "Reduces contour stretching and pixel stair-stepping. 0 = off, 3-4 = balanced."
+                            "0 = off, 8-14 = smooth natural transitions (similar to blur_radius ~45)."
                         ),
                     },
                 ),
@@ -204,7 +278,8 @@ class DA_StereoSBS_video:
                         "tooltip": "full: each eye at full width (3840x1080, for VR). half: anamorphic compression (1920x1080, for 3D TV).",
                     },
                 ),
-                "warp_mode": (["backward", "splat"], {"tooltip": _WARP_TIP}),
+                "warp_mode": (["monotonic", "backward", "splat"], {"tooltip": _WARP_TIP}),
+                "edge_mask": (["none", "soft", "hard"], {"tooltip": _EDGE_TIP}),
                 "chunk_size": (
                     "INT",
                     {
@@ -215,7 +290,7 @@ class DA_StereoSBS_video:
                     },
                 ),
                 "start_frame": ("INT", {"default": 0, "min": 0}),
-                "end_frame": ("INT", {"default": 0, "min": 0, "tooltip": "0 = до конца."}),
+                "end_frame": ("INT", {"default": 0, "min": 0, "tooltip": "0 = until the end."}),
                 "crf": ("INT", {"default": 18, "min": 10, "max": 30}),
                 "x264_preset": (["medium", "fast", "slow"],),
             },
@@ -239,6 +314,7 @@ class DA_StereoSBS_video:
         depth_smooth,
         sbs_mode,
         warp_mode,
+        edge_mask,
         chunk_size,
         start_frame,
         end_frame,
@@ -274,13 +350,14 @@ class DA_StereoSBS_video:
             n_dep = n_dep or n_src
 
             logger.info(
-                "Render: %dx%d pct=%.2f smooth=%d mode=%s/%s chunk=%d",
+                "Render: %dx%d pct=%.2f smooth=%d mode=%s/%s edge=%s chunk=%d",
                 w,
                 h,
                 strength_percent,
                 depth_smooth,
                 sbs_mode,
                 warp_mode,
+                edge_mask,
                 chunk_size,
             )
 
@@ -310,7 +387,7 @@ class DA_StereoSBS_video:
                         try:
                             ain = a_ctx.streams.audio[0]
                             ast = o.add_stream_from_template(ain)
-                        except Exception as ae:
+                        except (av.FFmpegError, ValueError, RuntimeError) as ae:
                             logger.warning("Audio stream init skipped: %s", ae)
                             audio_note = f" [WARN: audio skipped: {ae}]"
                             ain = None
@@ -328,6 +405,7 @@ class DA_StereoSBS_video:
                             smooth=depth_smooth,
                             squeeze=(sbs_mode == "half"),
                             mode=warp_mode,
+                            edge_mask=edge_mask,
                         )
                         for arr in sbs:
                             for p in st.encode(av.VideoFrame.from_ndarray(arr, format="rgb24")):
@@ -408,7 +486,7 @@ class DA_StereoSBS_video:
                                 p.dts -= shift
                                 p.stream = ast
                                 o.mux(p)
-                        except Exception as ae:
+                        except (av.FFmpegError, ValueError, RuntimeError, OSError) as ae:
                             logger.warning("Audio mux skipped: %s", ae)
                             audio_note = f" [WARN: audio skipped: {ae}]"
             finally:
@@ -432,3 +510,87 @@ class DA_StereoSBS_video:
             VideoFromFile(tmp),
             f"{count}f {sbs_mode}/{warp_mode} -> {st.width}x{st.height}{dur_warn}{audio_note}",
         )
+
+class DA_StereoSBSImage:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "source_image": ("IMAGE",),
+                "depth_image": ("IMAGE",),
+                "strength_percent": (
+                    "FLOAT",
+                    {
+                        "default": 1.6,
+                        "min": 0.0,
+                        "max": 5.0,
+                        "step": 0.05,
+                        "tooltip": (
+                            "3D parallax in % of eye width. Typical range: 1.2-2.5%. "
+                            "With 'monotonic' warp mode, higher values stay free of double contours."
+                        ),
+                    },
+                ),
+                "depth_smooth": (
+                    "INT",
+                    {
+                        "default": 10,
+                        "min": 0,
+                        "max": 32,
+                        "tooltip": (
+                            "Resolution-scaled soft depth smoothing (normalized to 1080p width). "
+                            "0 = off, 8-14 = smooth natural transitions (similar to blur_radius ~45)."
+                        ),
+                    },
+                ),
+                "sbs_mode": (
+                    ["full", "half"],
+                    {
+                        "tooltip": "full: each eye at full width (for VR). half: anamorphic compression (for 3D TV).",
+                    },
+                ),
+                "warp_mode": (["monotonic", "backward", "splat"], {"tooltip": _WARP_TIP}),
+                "edge_mask": (["none", "soft", "hard"], {"tooltip": _EDGE_TIP}),
+            }
+        }
+
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("image",)
+    FUNCTION = "run"
+    CATEGORY = "stereo_sbs"
+
+    def run(
+        self,
+        source_image,
+        depth_image,
+        strength_percent,
+        depth_smooth,
+        sbs_mode,
+        warp_mode,
+        edge_mask,
+    ):
+        # ComfyUI IMAGE: [B, H, W, C] float32 in [0, 1]
+        img = source_image[..., :3].to(_DEV).float().permute(0, 3, 1, 2)
+        d = depth_image[..., :3].mean(dim=-1, keepdim=True).to(_DEV).float().permute(0, 3, 1, 2)
+
+        B, _, H, W = img.shape
+        if d.shape[0] != B:
+            if d.shape[0] == 1:
+                d = d.expand(B, -1, -1, -1)
+            else:
+                n = min(B, d.shape[0])
+                img, d = img[:n], d[:n]
+
+        if d.shape[2:] != (H, W):
+            d = F.interpolate(d, size=(H, W), mode="bilinear", align_corners=False)
+
+        out = _render_sbs_tensors(
+            img,
+            d,
+            strength_percent,
+            smooth=depth_smooth,
+            squeeze=(sbs_mode == "half"),
+            mode=warp_mode,
+            edge_mask=edge_mask,
+        )
+        return (out.permute(0, 2, 3, 1).clamp_(0.0, 1.0).cpu(),)

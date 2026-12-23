@@ -1,8 +1,9 @@
 import io
-import sys
+import logging
 import math
 import os
 import re
+import sys
 import time
 import uuid
 
@@ -12,6 +13,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from comfy_api.latest._input_impl.video_types import VideoFromFile
+
+logger = logging.getLogger(__name__)
 from transformers import (
     DepthAnythingConfig,
     DepthAnythingForDepthEstimation,
@@ -20,23 +23,31 @@ from transformers import (
 
 try:
     from comfy.utils import ProgressBar
-except Exception:
+except ImportError:
+    logger.debug("comfy.utils.ProgressBar unavailable; progress bar disabled", exc_info=True)
     ProgressBar = None
 
 try:
     from safetensors.torch import load_file as load_safetensors
-except Exception:
+except ImportError:
+    logger.debug("safetensors not installed; .safetensors loading disabled", exc_info=True)
     load_safetensors = None
+
+def _fallback_torch_device():
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
+def _fallback_soft_empty_cache():
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
 
 try:
     from comfy.model_management import get_torch_device, soft_empty_cache
-except Exception:
-    def get_torch_device():
-        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-    def soft_empty_cache():
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+except ImportError:
+    logger.debug("comfy.model_management unavailable; using plain torch helpers", exc_info=True)
+    get_torch_device = _fallback_torch_device
+    soft_empty_cache = _fallback_soft_empty_cache
 
 _MODELS_DIR = os.path.join(folder_paths.models_dir, "geometry_estimation")
 os.makedirs(_MODELS_DIR, exist_ok=True)
@@ -83,8 +94,7 @@ def _convert_raw_da_v2_state_dict(raw_sd):
 
     for orig_k, v in raw_sd.items():
         k = orig_k
-        if k.startswith("module."):
-            k = k[7:]
+        k = k.removeprefix("module.")
 
         # DINOv2 Encoder (pretrained.* -> backbone.*)
         if k.startswith("pretrained."):

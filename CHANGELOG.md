@@ -1,3 +1,7 @@
+## 6.4.0
+- Added DA_StereoSBSImage.
+- Internal fixes.
+
 ## 6.3.0
 - Added DA_DepthAnythingV2Loader, DA_DepthAnythingV2Preprocess and DA_DepthAnythingV2VideoPreprocess.
 

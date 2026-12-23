@@ -290,7 +290,7 @@ class DA_StereoSBS_video:
                     },
                 ),
                 "start_frame": ("INT", {"default": 0, "min": 0}),
-                "end_frame": ("INT", {"default": 0, "min": 0, "tooltip": "0 = до конца."}),
+                "end_frame": ("INT", {"default": 0, "min": 0, "tooltip": "0 = until the end."}),
                 "crf": ("INT", {"default": 18, "min": 10, "max": 30}),
                 "x264_preset": (["medium", "fast", "slow"],),
             },

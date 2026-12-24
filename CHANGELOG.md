@@ -1,3 +1,6 @@
+## 6.4.1
+- Updated requirements.
+
 ## 6.4.0
 - Added DA_StereoSBSImage.
 - Internal fixes.

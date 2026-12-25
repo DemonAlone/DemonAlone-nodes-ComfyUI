@@ -215,19 +215,36 @@ def _tmp_dir():
     return d
 
 
+def _is_safe_comfy_path(path: str) -> bool:
+    real = os.path.realpath(path)
+    if not os.path.isfile(real):
+        return False
+    allowed_roots = [
+        os.path.realpath(folder_paths.get_input_directory()),
+        os.path.realpath(folder_paths.get_output_directory()),
+        os.path.realpath(folder_paths.get_temp_directory()),
+    ]
+    return any(os.path.commonpath([root, real]) == root for root in allowed_roots)
+
 def _resolve_video_path(video, prefix):
     if isinstance(video, str):
-        return video, False
+        if not _is_safe_comfy_path(video):
+            raise ValueError(f"Access denied or invalid video path: {video}")
+        return os.path.realpath(video), False
+
     if hasattr(video, "get_stream_source"):
         src = video.get_stream_source()
-        if isinstance(src, str) and os.path.exists(src):
-            return src, False
+        if isinstance(src, str):
+            if not _is_safe_comfy_path(src):
+                raise ValueError(f"Access denied or invalid stream source: {src}")
+            return os.path.realpath(src), False
         if isinstance(src, io.BytesIO):
             src.seek(0)
             dst = os.path.join(_tmp_dir(), f"{prefix}_{uuid.uuid4().hex}.mp4")
             with open(dst, "wb") as f:
                 f.write(src.read())
             return dst, True
+
     dst = os.path.join(_tmp_dir(), f"{prefix}_{uuid.uuid4().hex}.mp4")
     video.save_to(dst)
     return dst, True

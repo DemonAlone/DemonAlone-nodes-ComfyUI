@@ -5,9 +5,10 @@ version = "6.5.0"
 license = {file = "LICENSE"}
 dependencies = [
     "piexif",
-    "ultralytics"
-	"transformers>=4.38.0",
+    "ultralytics",
+    "transformers>=4.38.0",
 ]
+
 # classifiers = [
 #     "Environment :: GPU :: NVIDIA CUDA",    # NVIDIA CUDA support
 # ]

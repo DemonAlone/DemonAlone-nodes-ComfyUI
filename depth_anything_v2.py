@@ -245,11 +245,15 @@ class DA_DepthAnythingV2Loader:
         "It initializes the model on your GPU with the specified precision (FP16/BF16/FP32) and returns the ready-to-use depth estimation engine along with normalization statistics."
     )
     def load(self, model_name, precision):
-        path = os.path.join(_MODELS_DIR, model_name)
+        models_root = os.path.realpath(_MODELS_DIR)
+        path = os.path.realpath(os.path.join(models_root, model_name))
+        if os.path.commonpath([models_root, path]) != models_root:
+            raise ValueError(f"Access denied: {model_name} is outside the models directory.")
         if not os.path.isfile(path):
             raise FileNotFoundError(
                 f"Model file {path} not found. Please place .safetensors/.pth in {_MODELS_DIR}."
             )
+
 
         device = get_torch_device()
         dtype_map = {
@@ -373,14 +377,37 @@ class DA_DepthAnythingV2Preprocess:
 
 _PREV_DEPTH_TMP = {}
 
+def _is_safe_comfy_path(path: str) -> bool:
+    if not isinstance(path, str) or not path:
+        return False
+    real = os.path.realpath(path)
+    if not os.path.isfile(real):
+        return False
+    allowed_roots = [
+        os.path.realpath(folder_paths.get_input_directory()),
+        os.path.realpath(folder_paths.get_output_directory()),
+        os.path.realpath(folder_paths.get_temp_directory()),
+    ]
+    return any(os.path.commonpath([root, real]) == root for root in allowed_roots)
+
+def _open_safe_av(source):
+    if isinstance(source, io.BytesIO):
+        source.seek(0)
+        return av.open(source, mode="r")
+    if not _is_safe_comfy_path(source):
+        raise ValueError(f"Access denied or unsafe media path: {source}")
+    return av.open(os.path.realpath(source), mode="r")
 
 def _resolve_video_source(video, tmp_dir, tag):
     if hasattr(video, "get_stream_source"):
         src = video.get_stream_source()
         if isinstance(src, io.BytesIO):
             src.seek(0)
-        if isinstance(src, (str, io.BytesIO)):
             return src, None
+        if isinstance(src, str):
+            if not _is_safe_comfy_path(src):
+                raise ValueError(f"Access denied or invalid stream source: {src}")
+            return os.path.realpath(src), None
 
     fallback = os.path.join(tmp_dir, f"src_{tag}.mp4")
     video.save_to(fallback)
@@ -455,7 +482,7 @@ class DA_DepthAnythingV2VideoPreprocess:
         t0 = time.perf_counter()
 
         try:
-            with av.open(src, mode="r") as inp, av.open(tmp_out, mode="w") as out:
+            with _open_safe_av(src) as inp, av.open(tmp_out, mode="w") as out:
                 vin = inp.streams.video[0]
                 vin.thread_type = "AUTO"
                 fps = vin.average_rate or vin.guessed_rate or 30
@@ -549,4 +576,3 @@ class DA_DepthAnythingV2VideoPreprocess:
 
         soft_empty_cache()
         return (VideoFromFile(tmp_out),)
-

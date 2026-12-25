@@ -215,26 +215,53 @@ def _tmp_dir():
     return d
 
 
+def _is_safe_comfy_path(path: str) -> bool:
+    if not isinstance(path, str) or not path:
+        return False
+
+    real = os.path.realpath(path)
+    if not os.path.isfile(real):
+        return False
+    allowed_roots = [
+        os.path.realpath(folder_paths.get_input_directory()),
+        os.path.realpath(folder_paths.get_output_directory()),
+        os.path.realpath(folder_paths.get_temp_directory()),
+    ]
+    return any(os.path.commonpath([root, real]) == root for root in allowed_roots)
+
+
+def _open_safe_av(path: str):
+    if not _is_safe_comfy_path(path):
+        raise ValueError(f"Access denied or unsafe media path: {path}")
+    return av.open(os.path.realpath(path), mode="r")
+
+
 def _resolve_video_path(video, prefix):
     if isinstance(video, str):
-        return video, False
+        if not _is_safe_comfy_path(video):
+            raise ValueError(f"Access denied or invalid video path: {video}")
+        return os.path.realpath(video), False
+
     if hasattr(video, "get_stream_source"):
         src = video.get_stream_source()
-        if isinstance(src, str) and os.path.exists(src):
-            return src, False
+        if isinstance(src, str):
+            if not _is_safe_comfy_path(src):
+                raise ValueError(f"Access denied or invalid stream source: {src}")
+            return os.path.realpath(src), False
         if isinstance(src, io.BytesIO):
             src.seek(0)
             dst = os.path.join(_tmp_dir(), f"{prefix}_{uuid.uuid4().hex}.mp4")
             with open(dst, "wb") as f:
                 f.write(src.read())
             return dst, True
+
     dst = os.path.join(_tmp_dir(), f"{prefix}_{uuid.uuid4().hex}.mp4")
     video.save_to(dst)
     return dst, True
 
 
 def _probe(path):
-    with av.open(path) as c:
+    with _open_safe_av(path) as c:
         s = c.streams.video[0]
         fps = s.average_rate or s.guessed_rate or Fraction(30, 1)
         n = s.frames or int(float((s.duration or 0) * s.time_base) * float(fps))
@@ -370,9 +397,9 @@ class DA_StereoSBS_video:
             if sd > 0 and dd > 0 and abs(sd - dd) > 0.2 * sd:
                 dur_warn = f" [WARN: trim src {sd:.1f}s vs depth {dd:.1f}s]"
 
-            a_ctx = av.open(src) if (has_audio and os.path.exists(src)) else None
+            a_ctx = _open_safe_av(src) if has_audio else None
             try:
-                with av.open(src) as s, av.open(dep) as d, av.open(tmp, "w") as o:
+                with _open_safe_av(src) as s, _open_safe_av(dep) as d, av.open(tmp, "w") as o:
                     s.streams.video[0].thread_type = "AUTO"
                     st = o.add_stream("libx264", rate=fps)
                     st.width = (w // 2) * 2 if sbs_mode == "half" else w * 2
@@ -491,7 +518,15 @@ class DA_StereoSBS_video:
             finally:
                 if a_ctx is not None:
                     a_ctx.close()
+
+            if count == 0:
+                raise RuntimeError(
+                    "0 frames rendered. Check depth (fps/length), start/end_frame."
+                )
         except Exception as e:
+            if os.path.exists(tmp):
+                with contextlib.suppress(OSError):
+                    os.remove(tmp)
             logger.error("Render failed:\n%s", traceback.format_exc())
             raise RuntimeError(f"Stereo SBS: {e}") from e
         finally:
@@ -555,6 +590,7 @@ class DA_StereoSBSImage:
     RETURN_NAMES = ("image",)
     FUNCTION = "run"
     CATEGORY = "stereo_sbs"
+    DESCRIPTION = "Converts a 2D image and its depth map into a Side-by-Side (SBS) stereoscopic image using monotonic, backward, or splat warping."
 
     def run(
         self,

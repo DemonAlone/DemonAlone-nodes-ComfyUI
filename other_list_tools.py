@@ -62,10 +62,7 @@ class ListCreaterNode:
 
     def split_text(self, Text: str, Separator: str, RemoveEmptyValues: bool):
         # Logic for the "\n" separator
-        if Separator == r"\n":
-            sep = "\n"
-        else:
-            sep = Separator
+        sep = "\n" if Separator == r"\n" else Separator
 
         parts = Text.split(sep)
         cleaned = [p.strip().replace('\n', ' ') for p in parts]
@@ -233,7 +230,7 @@ class MultiPlaceholderPromptList:
         results = []
         for combo in combinations:
             prompt = Template
-            for (ph, _), val in zip(vary_pairs, combo):
+            for (ph, _), val in zip(vary_pairs, combo, strict=False):
                 prompt = prompt.replace(ph, val)
 
         # Remove unnecessary double spaces left where the placeholder was replaced, and trim the string ends from accidental newlines
@@ -294,8 +291,5 @@ class NativeCountListNode:
 
     def get_length_native(self, input_list):
         # input_list because of the INPUT_IS_LIST flag always comes wrapped in a Python array
-        if isinstance(input_list, list):
-            length = len(input_list)
-        else:
-            length = 1
+        length = len(input_list) if isinstance(input_list, list) else 1
         return (length,)

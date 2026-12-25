@@ -1,3 +1,4 @@
+import contextlib
 import io
 import logging
 import math
@@ -13,13 +14,13 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from comfy_api.latest._input_impl.video_types import VideoFromFile
-
-logger = logging.getLogger(__name__)
 from transformers import (
     DepthAnythingConfig,
     DepthAnythingForDepthEstimation,
     Dinov2Config,
 )
+
+logger = logging.getLogger(__name__)
 
 try:
     from comfy.utils import ProgressBar
@@ -134,7 +135,7 @@ def _convert_raw_da_v2_state_dict(raw_sd):
                 elif rest.startswith("mlp.fc2."):
                     converted[f"{base}.mlp.fc2.{rest[8:]}"] = v
                 elif rest.startswith("attn.proj."):
-                    converted[f"{base}.attention.output.dense.{rest[10:]}"] = v
+                    converted[f"{base}.attention.o_proj.{rest[10:]}"] = v
                 elif rest in ("attn.qkv.weight", "attn.qkv.bias"):
                     kind = rest.split(".")[-1]
                     qkv_buf.setdefault(idx, {})[kind] = v
@@ -183,12 +184,12 @@ def _convert_raw_da_v2_state_dict(raw_sd):
                 continue
 
     for idx, pair in qkv_buf.items():
-        base = f"backbone.encoder.layer.{idx}.attention.attention"
+        base = f"backbone.encoder.layer.{idx}.attention"
         for kind, tensor in pair.items():
             q, k, v = tensor.chunk(3, dim=0)
-            converted[f"{base}.query.{kind}"] = q.contiguous()
-            converted[f"{base}.key.{kind}"] = k.contiguous()
-            converted[f"{base}.value.{kind}"] = v.contiguous()
+            converted[f"{base}.q_proj.{kind}"] = q.contiguous()
+            converted[f"{base}.k_proj.{kind}"] = k.contiguous()
+            converted[f"{base}.v_proj.{kind}"] = v.contiguous()
 
     return converted
 
@@ -259,13 +260,33 @@ class DA_DepthAnythingV2Loader:
         dtype = dtype_map[precision] if device.type == "cuda" else torch.float32
 
         raw_sd = _read_raw_state_dict(path)
-        if any(k.startswith("backbone.") for k in raw_sd):
-            sd = raw_sd
-        else:
-            sd = _convert_raw_da_v2_state_dict(raw_sd)
+        sd = raw_sd if any(k.startswith("backbone.") for k in raw_sd) else _convert_raw_da_v2_state_dict(raw_sd)
 
         cfg = _build_config_from_state_dict(sd)
         model = DepthAnythingForDepthEstimation(cfg)
+
+        model_keys = model.state_dict()
+        if "backbone.encoder.layer.0.attention.attention.query.weight" in model_keys:
+            # Environment with old version of transformers (< 4.46)
+            sd = {
+                k.replace(".attention.q_proj.", ".attention.attention.query.")
+                .replace(".attention.k_proj.", ".attention.attention.key.")
+                .replace(".attention.v_proj.", ".attention.attention.value.")
+                .replace(".attention.o_proj.", ".attention.output.dense."): v
+                for k, v in sd.items()
+            }
+        elif "backbone.encoder.layer.0.attention.q_proj.weight" in model_keys:
+            # Environment with old version of transformers (< 4.46)
+            sd = {
+                k.replace(".attention.attention.query.", ".attention.q_proj.")
+                .replace(".attention.attention.key.", ".attention.k_proj.")
+                .replace(".attention.attention.value.", ".attention.v_proj.")
+                .replace(".attention.output.dense.", ".attention.o_proj."): v
+                for k, v in sd.items()
+            }
+
+        missing, _ = model.load_state_dict(sd, strict=False)
+
         missing, _ = model.load_state_dict(sd, strict=False)
 
         if missing:
@@ -422,10 +443,8 @@ class DA_DepthAnythingV2VideoPreprocess:
         os.makedirs(tmp_dir, exist_ok=True)
         prev = _PREV_DEPTH_TMP.get(unique_id)
         if prev and os.path.exists(prev):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(prev)
-            except OSError:
-                pass
 
         tag = uuid.uuid4().hex
         tmp_out = os.path.join(tmp_dir, f"depth_{tag}.mp4")
@@ -524,10 +543,8 @@ class DA_DepthAnythingV2VideoPreprocess:
                     sys.stdout.flush()
         finally:
             if cleanup_src and os.path.exists(cleanup_src):
-                try:
+                with contextlib.suppress(OSError):
                     os.remove(cleanup_src)
-                except OSError:
-                    pass
 
         if count == 0:
             raise RuntimeError("Depth Anything V2 Video: failed to decode any frames.")

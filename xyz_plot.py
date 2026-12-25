@@ -257,10 +257,7 @@ class MyXYGridAccumulator(FeedbackNode):
                                 else:
                                     lines.append(sub_line)
                                     sub_line = ch
-                            if sub_line:
-                                current_line = sub_line
-                            else:
-                                current_line = ""
+                            current_line = sub_line or ""
                         else:
                             current_line = word
                 if current_line:
@@ -486,4 +483,5 @@ class XYZConflictValidatorAndSwitch:
             else:
                 return (raw_result,)
         except (ValueError, TypeError):
-            raise TypeError(f"⚠️ XYZ Type Mismatch: Unable to turn '{raw_result}' into a {output_type}")
+            raise TypeError(f"⚠️ XYZ Type Mismatch: Unable to turn '{raw_result}' into a {output_type}") from None
+

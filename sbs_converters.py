@@ -1,3 +1,4 @@
+import contextlib
 import io
 import logging
 import math
@@ -329,10 +330,8 @@ class DA_StereoSBS_video:
         tmp_dir = _tmp_dir()
         prev = _PREV_TMP.get(unique_id)
         if prev and os.path.exists(prev):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(prev)
-            except OSError:
-                pass
         tmp = os.path.join(tmp_dir, f"sbs_{uuid.uuid4().hex}.mp4")
         _PREV_TMP[unique_id] = tmp
 
@@ -498,10 +497,8 @@ class DA_StereoSBS_video:
         finally:
             for p in cleanup_paths:
                 if os.path.exists(p):
-                    try:
+                    with contextlib.suppress(OSError):
                         os.remove(p)
-                    except OSError:
-                        pass
             if count == 0:
                 raise RuntimeError(
                     "Stereo SBS: 0 frames. Check depth (fps/length), start/end_frame."

@@ -462,10 +462,7 @@ class SaveImageNoMetaNode:
         elif img.shape[-1] == 4:         # RGBA → RGB (JPG doesn't support transparency)
             img = img[:, :, :3]
 
-        if img.dtype.kind in "fc":       # float → 0-255
-            img = np.clip(img * 255.0, 0, 255)
-        else:
-            img = np.clip(img, 0, 255)
+        img = np.clip(img * 255.0, 0, 255) if img.dtype.kind in "fc" else np.clip(img, 0, 255)
         return img.astype(np.uint8)
 
     def _unique_name(self, target_path: Path) -> Path:
@@ -539,11 +536,7 @@ class SaveImageNoMetaNode:
             target_file_path = target_file_path.with_suffix(f".{format}")
 
         # Determine batch size
-        if isinstance(image, torch.Tensor):
-            batch_size = image.shape[0] if image.ndim == 4 else 1
-        else:
-            # fallback
-            batch_size = 1
+        batch_size = (image.shape[0] if image.ndim == 4 else 1) if isinstance(image, torch.Tensor) else 1
 
         # Prepare list for UI previews
         ui_images = []
@@ -565,10 +558,7 @@ class SaveImageNoMetaNode:
                     subfolder = str(unique_path.parent.relative_to(output_base))
                 except ValueError:
                     subfolder = ""
-                if subfolder in [".", ""]:
-                    subfolder = ""
-                else:
-                    subfolder = subfolder.replace(os.sep, '/')
+                subfolder = "" if subfolder in [".", ""] else subfolder.replace(os.sep, '/')
                 ui_images.append({
                     "filename": unique_path.name,
                     "subfolder": subfolder,
@@ -604,10 +594,7 @@ class SaveImageNoMetaNode:
                         subfolder = str(unique_path.parent.relative_to(output_base))
                     except ValueError:
                         subfolder = ""
-                    if subfolder in [".", ""]:
-                        subfolder = ""
-                    else:
-                        subfolder = subfolder.replace(os.sep, '/')
+                    subfolder = "" if subfolder in [".", ""] else subfolder.replace(os.sep, '/')
                     ui_images.append({
                         "filename": unique_path.name,
                         "subfolder": subfolder,

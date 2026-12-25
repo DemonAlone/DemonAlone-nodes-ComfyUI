@@ -14,9 +14,10 @@ import torch
 from torch.nn import functional as F
 from ultralytics import YOLO
 
+import nodes
+
 logger = logging.getLogger(__name__)
 
-import nodes
 
 # DA_Base_KSampler and DA_Enhanced_KSampler based on WAS_KSampler from https://github.com/WASasquatch/was-node-suite-comfyui (archived)
 

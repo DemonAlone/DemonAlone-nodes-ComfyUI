@@ -54,8 +54,10 @@ def _normalize_box(b, W, H):
     else:
         raise ValueError(f"Element contains neither 'bbox' nor x/y/width/height: {b!r}")
 
-    clamp = lambda v: max(0.0, min(1000.0, v))
+    def clamp(v):
+        return max(0.0, min(1000.0, v))
     y1, x1, y2, x2 = clamp(y1), clamp(x1), clamp(y2), clamp(x2)
+
     if y2 < y1:
         y1, y2 = y2, y1
     if x2 < x1:

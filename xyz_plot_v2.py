@@ -45,10 +45,7 @@ class ImageCounterNode:
 
         # Explicitly take only the first element of the tuple shape (number of image in batch)
         # This ensures that batch_size is a clean INT, not a torch.Size object
-        if len(images.shape) == 4:
-            batch_size = int(images.shape[0])
-        else:
-            batch_size = 1
+        batch_size = int(images.shape[0]) if len(images.shape) == 4 else 1
 
         ImageCounterNode.global_image_count += batch_size
 
@@ -398,22 +395,13 @@ class NativeXYZTotalCalculator:
 
     def calculate_total(self, x_axis_list, y_axis_list, z_axis_list):
         # Clean and safe calculation of X-axis length
-        if isinstance(x_axis_list, list):
-            len_x = len(x_axis_list)
-        else:
-            len_x = 1
+        len_x = len(x_axis_list) if isinstance(x_axis_list, list) else 1
 
         # Clean and safe calculation of Y axis length (WITHOUT walrus operators)
-        if isinstance(y_axis_list, list):
-            len_y = len(y_axis_list)
-        else:
-            len_y = 1
+        len_y = len(y_axis_list) if isinstance(y_axis_list, list) else 1
 
         # Clean and safe calculation of Z axis length
-        if isinstance(z_axis_list, list):
-            len_z = len(z_axis_list)
-        else:
-            len_z = 1
+        len_z = len(z_axis_list) if isinstance(z_axis_list, list) else 1
 
         # Multiply the active axes to obtain the exact amount of generation
         total = len_x * len_y * len_z

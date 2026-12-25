@@ -287,8 +287,6 @@ class DA_DepthAnythingV2Loader:
 
         missing, _ = model.load_state_dict(sd, strict=False)
 
-        missing, _ = model.load_state_dict(sd, strict=False)
-
         if missing:
             raise RuntimeError(f"Keys did not match when loading {model_name}: {missing[:8]}")
 

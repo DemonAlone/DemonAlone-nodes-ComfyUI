@@ -1,5 +1,9 @@
+## 6.5.0
+- DA_DepthAnythingV2Loader fix.
+- Updated requirements and dependencies.
+
 ## 6.4.7
-- depth_anything_v2 cluster fix for new transformers
+- depth_anything_v2 cluster fix for new transformers.
 - Some cleanup.
 
 ## 6.4.1

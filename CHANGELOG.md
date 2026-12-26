@@ -1,5 +1,8 @@
+## 6.5.6
+- YOLO models loading fix for DA_RefineTaskNode.
+
 ## 6.5.4
-- Security fix for sbs_converters and depth_anything_v2
+- Security fix for sbs_converters and depth_anything_v2.
 
 ## 6.5.0
 - DA_DepthAnythingV2Loader fix.

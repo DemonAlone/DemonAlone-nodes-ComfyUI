@@ -415,6 +415,19 @@ class DA_TiledUpscaler:
         final_image = (output_canvas / (weight_canvas + 1e-8)).clamp(0, 1)
         return (final_image,)
 
+# Explicit registration of ultralytics directories if they are not already registered
+def register_yolo_folders():
+    base_ultralytics = os.path.join(folder_paths.models_dir, "ultralytics")
+    bbox_ultralytics = os.path.join(base_ultralytics, "bbox")
+    
+    # Create a base folder or register paths if they are not in the ComfyUI dictionary
+    if "ultralytics" not in folder_paths.folder_names_and_paths:
+        folder_paths.add_model_folder_path("ultralytics", base_ultralytics)
+    if "ultralytics_bbox" not in folder_paths.folder_names_and_paths:
+        folder_paths.add_model_folder_path("ultralytics_bbox", bbox_ultralytics)
+
+register_yolo_folders()
+
 
 # Register or find the directory for YOLO models
 def get_yolo_models():
@@ -423,6 +436,9 @@ def get_yolo_models():
     for folder_name in ["ultralytics", "ultralytics_bbox"]:
         if folder_name in folder_paths.folder_names_and_paths:
             models.extend(folder_paths.get_filename_list(folder_name))
+    # Filter only scale files (.pt, .onnx, .safetensors)
+    valid_ext = (".pt", ".onnx", ".safetensors")
+    models = [m for m in models if m.lower().endswith(valid_ext)]
     return sorted(set(models)) if models else ["none"]
 
 def get_yolo_path(model_name):

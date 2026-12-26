@@ -62,7 +62,13 @@ _VIT_SPECS = {
     1536: (40, 24, [10, 20, 30, 40], [1536, 1536, 1536, 1536], 384),  # ViT-G
 }
 
-
+def _calc_vit_size(orig_h: int, orig_w: int, max_res: int) -> tuple[int, int]:
+    """Compute aspect-preserving (in_h, in_w) rounded to multiples of 14, bounded by max_res on the longest side."""
+    target_long = max(224, (max_res // 14) * 14)
+    scale = target_long / max(orig_h, orig_w)
+    in_h = max(224, round((orig_h * scale) / 14) * 14)
+    in_w = max(224, round((orig_w * scale) / 14) * 14)
+    return in_h, in_w
 def _list_local_models():
     items = []
     for root, _, files in os.walk(_MODELS_DIR):
@@ -254,7 +260,6 @@ class DA_DepthAnythingV2Loader:
                 f"Model file {path} not found. Please place .safetensors/.pth in {_MODELS_DIR}."
             )
 
-
         device = get_torch_device()
         dtype_map = {
             "fp16": torch.float16,
@@ -314,7 +319,10 @@ class DA_DepthAnythingV2Preprocess:
                         "min": 224,
                         "max": 1400,
                         "step": 14,
-                        "tooltip": "Internal ViT input size (multiple of 14). Output returns to original (H, W).",
+                        "tooltip": (
+                            "Max longest-side size for internal ViT inference (preserves aspect ratio, "
+                            "rounded to a multiple of 14). Output depth map always matches original (H, W)."
+                        ),
                     },
                 ),
                 "batch_size": (
@@ -334,7 +342,7 @@ class DA_DepthAnythingV2Preprocess:
     FUNCTION = "run"
     CATEGORY = "stereo_sbs/depth"
     DESCRIPTION = (
-        "This node takes a single image and estimates its depth map using the loaded Depth Anything V2 model, scaling the internal ViT input resolution while preserving the original output dimensions. "
+        "This node estimates depth maps using the loaded Depth Anything V2 model, scaling the longest side to the specified internal ViT resolution while preserving aspect ratio and returning the original output dimensions. "
         "It processes frames in configurable batches to optimize VRAM usage and outputs a normalized 0–1 grayscale depth image for subsequent stereo or rendering workflows."
     )
 
@@ -343,7 +351,8 @@ class DA_DepthAnythingV2Preprocess:
         device = depth_model["device"]
         dtype = depth_model["dtype"]
         n, orig_h, orig_w, _ = image.shape
-        res = max(224, (resolution // 14) * 14)
+        # Calculate the actual internal ViT size
+        in_h, in_w = _calc_vit_size(orig_h, orig_w, resolution)
         mean = torch.tensor(depth_model["mean"], device=device, dtype=torch.float32).view(1, 3, 1, 1)
         std = torch.tensor(depth_model["std"], device=device, dtype=torch.float32).view(1, 3, 1, 1)
         out = torch.empty((n, orig_h, orig_w, 3), dtype=torch.float32, device="cpu")
@@ -354,10 +363,12 @@ class DA_DepthAnythingV2Preprocess:
                     device=device, dtype=torch.float32, non_blocking=True
                 )
                 x = chunk.permute(0, 3, 1, 2)
-                x = F.interpolate(x, size=(res, res), mode="bicubic", align_corners=False)
+                # Interpolate to the calculated ViT size
+                x = F.interpolate(x, size=(in_h, in_w), mode="bicubic", align_corners=False)
                 x = ((x - mean) / std).to(dtype=dtype)
 
                 pred = model(pixel_values=x).predicted_depth
+                # Interpolate back to original resolution
                 pred = F.interpolate(
                     pred.unsqueeze(1).float(),
                     size=(orig_h, orig_w),
@@ -365,6 +376,7 @@ class DA_DepthAnythingV2Preprocess:
                     align_corners=False,
                 ).squeeze(1)
 
+                # Normalization (0-1)
                 flat = pred.flatten(1)
                 d_min = flat.min(dim=1).values.view(-1, 1, 1)
                 d_max = flat.max(dim=1).values.view(-1, 1, 1)
@@ -428,7 +440,10 @@ class DA_DepthAnythingV2VideoPreprocess:
                         "min": 224,
                         "max": 1400,
                         "step": 14,
-                        "tooltip": "Internal ViT input size (multiple of 14). Output video retains original resolution.",
+                        "tooltip": (
+                            "Max longest-side size for internal ViT inference (preserves aspect ratio, "
+                            "rounded to a multiple of 14). Output video always retains original resolution."
+                        ),
                     },
                 ),
                 "chunk_size": (
@@ -451,8 +466,8 @@ class DA_DepthAnythingV2VideoPreprocess:
     FUNCTION = "run"
     CATEGORY = "stereo_sbs/depth"
     DESCRIPTION = (
-        "Designed for temporal sequences, this node decodes an entire video file frame-by-frame and applies the Depth Anything V2 model to generate a consistent depth map for every scene. "
-        "It encodes the resulting depth sequence back into a high-quality MP4 video using optimized x264 settings, ensuring smooth playback and efficient GPU utilization during processing."
+        "Designed for temporal sequences, this node decodes an entire video file frame-by-frame and applies the Depth Anything V2 model (scaling the longest side while preserving aspect ratio) to generate a consistent depth map for every scene. "
+        "It encodes the resulting depth sequence back into a high-quality MP4 video at the original resolution using optimized x264 settings."
     )
 
     def run(self, depth_model, video, resolution, chunk_size, crf, x264_preset, unique_id=None):
@@ -490,6 +505,8 @@ class DA_DepthAnythingV2VideoPreprocess:
                 enc_w = orig_w - (orig_w % 2)
                 enc_h = orig_h - (orig_h % 2)
 
+                # Calculate ViT input size
+                in_h, in_w = _calc_vit_size(orig_h, orig_w, resolution)
                 total_frames = vin.frames or 0
                 if not total_frames and vin.duration and vin.time_base:
                     total_frames = int(float(vin.duration * vin.time_base) * float(fps))
@@ -512,7 +529,7 @@ class DA_DepthAnythingV2VideoPreprocess:
 
                     x = torch.from_numpy(arr).to(device=device, non_blocking=True)
                     x = x.permute(0, 3, 1, 2).float().div_(255.0)
-                    x = F.interpolate(x, size=(res, res), mode="bicubic", align_corners=False)
+                    x = F.interpolate(x, size=(in_h, in_w), mode="bicubic", align_corners=False)
                     x = ((x - mean) / std).to(dtype=dtype)
 
                     pred = model(pixel_values=x).predicted_depth

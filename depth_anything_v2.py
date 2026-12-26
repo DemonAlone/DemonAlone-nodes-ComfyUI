@@ -328,7 +328,7 @@ class DA_DepthAnythingV2Preprocess:
                 "batch_size": (
                     "INT",
                     {
-                        "default": 4,
+                        "default": 1,
                         "min": 1,
                         "max": 64,
                         "tooltip": "How many frames to process through GPU in one step (saves VRAM).",
@@ -474,7 +474,6 @@ class DA_DepthAnythingV2VideoPreprocess:
         model = depth_model["model"]
         device = depth_model["device"]
         dtype = depth_model["dtype"]
-        res = max(224, (resolution // 14) * 14)
 
         mean = torch.tensor(depth_model["mean"], device=device, dtype=torch.float32).view(1, 3, 1, 1)
         std = torch.tensor(depth_model["std"], device=device, dtype=torch.float32).view(1, 3, 1, 1)

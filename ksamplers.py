@@ -419,7 +419,7 @@ class DA_TiledUpscaler:
 def register_yolo_folders():
     base_ultralytics = os.path.join(folder_paths.models_dir, "ultralytics")
     bbox_ultralytics = os.path.join(base_ultralytics, "bbox")
-    
+
     # Create a base folder or register paths if they are not in the ComfyUI dictionary
     if "ultralytics" not in folder_paths.folder_names_and_paths:
         folder_paths.add_model_folder_path("ultralytics", base_ultralytics)

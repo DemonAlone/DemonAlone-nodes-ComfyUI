@@ -1,3 +1,7 @@
+## 6.5.9
+- Changed Depth Anything v2 preprocessor work.
+- Minor fix.
+
 ## 6.5.6
 - YOLO models loading fix for DA_RefineTaskNode.
 

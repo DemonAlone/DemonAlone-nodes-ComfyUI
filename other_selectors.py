@@ -27,29 +27,6 @@ class BooleanSwitchNode:
         else:
             return (on_false if on_false is not None else None,)
 
-class FloatSelectorNode:
-
-    @classmethod
-    def INPUT_TYPES(cls):
-        return {
-            "required": {
-                "float": ("FLOAT", {"default": 1.0,
-                                    "min": 0.0,
-                                    "max": 1.0,
-                                    "step": 0.01})
-            }
-        }
-
-    RETURN_TYPES = ("FLOAT",)
-    RETURN_NAMES = ("float",)
-    FUNCTION = "run"
-    CATEGORY = "utils"
-    DESCRIPTION = "A simple utility node that outputs a single float value with adjustable range and precision. Useful for creating custom selectors like CFG strength."
-
-    def run(self, float):
-
-        return (float,)
-
 class PonyPrefixesNode:
     """
     Score     – 5 variants

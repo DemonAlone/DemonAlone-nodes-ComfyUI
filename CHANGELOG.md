@@ -1,3 +1,7 @@
+## 6.6.2
+- Removed FloatSelectorNode as dubllicate of Denoise Selector.
+- Minor changes for DA_DepthAnythingV2Preprocess.
+
 ## 6.5.9
 - Changed Depth Anything v2 preprocessor work.
 - Minor fix.
